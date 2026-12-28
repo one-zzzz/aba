@@ -2,6 +2,8 @@
 
 # Afterglow
 
+[![Tests](https://github.com/one-zzzz/afterglow/actions/workflows/tests.yml/badge.svg)](https://github.com/one-zzzz/afterglow/actions/workflows/tests.yml)
+
 A Windows app for the movies and shows that are already on your PC. It turns a folder of video files into a library with posters, backgrounds, descriptions, collections, lists and a player.
 
 There is no account, no server and no subscription. Names and pictures are fetched once and saved, so your library also works without internet. Your video files are only ever read, never renamed, moved or changed.
