@@ -55,3 +55,7 @@ It is built with [Tauri](https://tauri.app/) and SQLite.
 Titles and descriptions come from Cinemeta, collections from Wikidata, pictures from Metahub and TMDB, theme song times from TheIntroDB and IntroDB, and subtitles from OpenSubtitles. Afterglow isn't connected with or approved by any of them, or by VideoLAN, Letterboxd, Google or Anthropic. This product uses TMDB images but is not endorsed or certified by TMDB.
 
 No movies, shows or posters are included.
+
+## License
+
+[MIT](LICENSE). The fonts in `ui/fonts` keep their own licenses, which are in the same folder.
