@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Afterglow</title>
+<link rel="preload" href="fonts/mona.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="boot">
+<div class="sky"><i></i></div>
+<div id="splash"><div class="mark"></div></div>
+<div id="drag" data-tauri-drag-region></div>
+<header>
+  <button class="mark" data-nav="home" aria-label="Home"></button>
+  <button id="back" class="btn" hidden>Back</button>
+  <div id="side"><span id="work" hidden></span><span id="off" hidden>Offline</span><time id="clock" hidden></time></div>
+  <nav aria-label="Main">
+    <button data-nav="home">Home</button><button data-nav="movies">Movies</button><button data-nav="shows">Shows</button><button data-nav="list">My Lists</button>
+    <button class="ic" data-nav="search" data-ic="search" aria-label="Search" title="Search"></button><button class="ic" data-nav="settings" data-ic="gear" aria-label="Settings" title="Settings"></button>
+  </nav>
+</header>
+<div id="winb"><button tabindex="-1" data-win="min" aria-label="Minimize" data-ic="min"></button><button tabindex="-1" data-win="max" aria-label="Maximize" data-ic="max"></button><button tabindex="-1" data-win="close" aria-label="Close" data-ic="close"></button></div>
+<!-- before the page, so Tab reaches their buttons at once -->
+<div id="mark" hidden><b></b><button class="btn sm" data-markback>Undo last</button><button class="btn sm main" data-markdone>Done</button></div><div id="toast" role="status"></div>
+<main id="main"></main>
+<section id="player" hidden aria-label="Player">
+  <div class="ptop"><div id="pdrag" data-tauri-drag-region="deep"></div><button class="btn" data-p="close">Back</button><div><b id="pt"></b><small id="ps"></small></div></div>
+  <div id="pbox"></div><div id="pload" hidden></div><div id="sub" hidden></div>
+  <div id="place" hidden><div><b>Drag the subtitles where you want them</b><small>Scroll to change the size</small></div><button class="btn sm" data-p="placehome">Normal place</button><button class="btn sm main" data-p="placedone">Done</button></div><div id="pmid"></div>
+  <button id="pskip" data-p="skip" hidden></button>
+  <div id="pnext" hidden></div>
+  <div class="pbot">
+    <div id="peps" hidden></div>
+    <span id="pe"></span>
+    <div class="ptime"><span id="pa">0:00</span><div id="pbar" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><i></i><s id="pin" hidden title="Theme song"></s><s id="pcr" hidden title="Ending"></s><u></u><em hidden><img alt="" hidden><b></b></em></div><span id="pb">0:00</span><button data-p="next" id="pnx" data-ic="skip" hidden></button></div>
+    <div class="pbtn">
+      <div><div class="pvol"><button data-p="mute" data-ic="vol" aria-label="Mute"></button><input id="pv" type="range" min="0" max="100" aria-label="Volume"></div></div>
+      <div><button data-p="back" id="pbk"></button><button data-p="toggle" id="ptog" aria-label="Pause"></button><button data-p="fwd" id="pfw"></button></div>
+      <div><button data-p="eps" id="pep" hidden>Episodes</button><button data-p="subs">Subtitles</button><button data-p="aud">Audio</button><button data-p="shape">Picture</button><button data-p="rate" id="prt" aria-label="Speed">1×</button><button data-p="nap" id="pnap" data-ic="moon" aria-label="Sleep timer" title="Sleep timer"></button><button data-p="vlc" title="Open the same second in normal VLC">VLC</button><button data-p="full" data-ic="full" aria-label="Full screen"></button></div>
+    </div>
+  </div>
+</section>
+<div id="pop" hidden></div><div id="menu" hidden></div><div id="drop" hidden>Drop your .json file to add its lists</div>
+<input type="file" id="file" accept=".json,application/json" hidden aria-label="Choose a .json file">
+<script src="app.js"></script>
+</body>
+</html>

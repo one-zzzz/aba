@@ -1,0 +1,55 @@
+<p align="center"><img src="docs/icon.png" width="128" alt="Afterglow"></p>
+
+# Afterglow
+
+A Windows app for the movies and shows that are already on your PC. It turns a folder of video files into a library with posters, backgrounds, descriptions, collections, lists and a player.
+
+There is no account, no server and no subscription. Names and pictures are fetched once and saved, so your library also works without internet. Your video files are only ever read, never renamed, moved or changed.
+
+## What it does
+
+- **Finds the right title from messy file names**, using the name, the year and the real length of the video. When it isn't sure, it asks instead of guessing.
+- **Plays with VLC inside its own window**: subtitles, audio tracks, speed, sleep timer, pictures on the timeline, an episode viewer, and volume up to 200%.
+- **Remembers where you stopped**, what you watched and which episode comes next.
+- **Lists**, with import and export as `.json`.
+- **Skips the theme song** when the times are known, from chapters in the file or from free databases.
+- **Subtitles** from files beside the video, from inside `.mkv` files, or found online for free.
+- **Letterboxd**: films from your public diary are ticked as watched.
+- **Four themes**, several fonts, and settings for nearly everything.
+- **Check with AI** (optional): asks Gemini with your own free key, or opens Claude with the question already written, when a file can't be recognized.
+
+## What you need
+
+- Windows 11, 64-bit (Windows 10 should work too, but it was not tested)
+- [VLC](https://www.videolan.org/vlc/) 3, 64-bit
+- [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) (Windows 11 already has it)
+
+## Build it
+
+Install [Rust](https://rustup.rs/) with the Visual Studio C++ build tools, then run this in the project folder:
+
+```powershell
+cargo build --release
+```
+
+The program is `target\release\afterglow.exe`. Open it and choose your movie folder.
+
+Everything it saves goes to your Windows user folder. To keep it beside the program instead, put an empty file called `portable.txt` next to `afterglow.exe`.
+
+Run the tests with `cargo test`.
+
+## How it is put together
+
+| Folder | What is in it |
+|---|---|
+| `src` | Rust: reading files and names, pictures, the database, subtitles, and driving VLC |
+| `ui-src` | The screens: plain JavaScript and CSS, joined into one page by `build.rs` |
+| `ui/fonts` | The fonts and their licenses |
+
+It is built with [Tauri](https://tauri.app/) and SQLite.
+
+## Where the information comes from
+
+Titles and descriptions come from Cinemeta, collections from Wikidata, pictures from Metahub and TMDB, theme song times from TheIntroDB and IntroDB, and subtitles from OpenSubtitles. Afterglow isn't connected with or approved by any of them, or by VideoLAN, Letterboxd, Google or Anthropic. This product uses TMDB images but is not endorsed or certified by TMDB.
+
+No movies, shows or posters are included.
