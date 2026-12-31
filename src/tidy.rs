@@ -14,7 +14,7 @@ struct Item {
     skip: Option<&'static str>,
 }
 
-fn clean(t: &str) -> String {
+pub fn clean(t: &str) -> String {
     let s: String = t.replace(": ", " - ").replace([':', '/', '\\', '|'], "-").chars().filter(|c| !matches!(c, '<' | '>' | '"' | '?' | '*') && !c.is_control()).take(110).collect();
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     s.trim_end_matches(['.', ' ']).to_string()
@@ -323,6 +323,7 @@ pub fn go(app: &AppHandle, ids: &[String]) -> Result<Value, String> {
 pub fn undo(app: &AppHandle) -> Result<Value, String> {
     let r = root(app)?;
     let _g = scan::hold().ok_or("Afterglow is checking your folder. Try again in a moment")?;
+    crate::player::theme::hush();
     let st = app.state::<App>();
     let mut keep = saved(&st.store);
     let (mut log, mut bad): (Vec<Vec<Step>>, Vec<String>) = (vec![], vec![]);

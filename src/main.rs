@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-mod ai; mod art; mod marks; mod update; mod media; mod net; mod player; mod scan; mod store; mod subs; mod zip; mod letterboxd; mod copies; mod soon; mod remove; mod extras; mod small; mod about; mod away; mod open; mod tidy;
+mod ai; mod art; mod marks; mod update; mod media; mod net; mod player; mod scan; mod store; mod subs; mod zip; mod letterboxd; mod copies; mod soon; mod remove; mod extras; mod small; mod about; mod away; mod open; mod tidy; mod free;
 use serde_json::{json, Value}; use std::path::PathBuf; use tauri::{http::Response, AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 pub struct App { pub store: store::Store, pub art: PathBuf, pub player: player::Player }
 type St<'a> = State<'a, App>;
@@ -7,7 +7,7 @@ type St<'a> = State<'a, App>;
 /// Beside the program when a file called portable.txt is there, otherwise the usual Windows place.
 fn data_dir() -> PathBuf { if let Some(d) = std::env::var_os("AFTERGLOW_DATA") { return d.into() } let e = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default(); if e.join("portable.txt").exists() { e.join("data") } else { PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Afterglow") } }
 
-#[tauri::command(async)] fn boot(s: St) -> Value { let (f, w) = (s.store.files(), s.store.watch()); let kv = s.store.kv_all(); json!({"titles": s.store.titles().iter().filter(|t| t["id"].is_string()).map(|t| scan::full(t, &f, &w)).collect::<Vec<_>>(), "kv": kv.iter().filter(|(k, _)| k.starts_with("ag3.")).collect::<std::collections::HashMap<_, _>>(), "folder": kv.get("folder"), "gemini": kv.get("gemini").is_some_and(|k| !k.is_empty()), "gemini_end": kv.get("gemini").map(|k| key_end(k)), "look": scan::look(&s.store), "version": env!("CARGO_PKG_VERSION"), "vlc": player::folder().is_some()}) }
+#[tauri::command(async)] fn boot(s: St) -> Value { let (f, w) = (s.store.files(), s.store.watch()); let kv = s.store.kv_all(); json!({"titles": s.store.titles().iter().filter(|t| t["id"].is_string()).map(|t| scan::full(t, &f, &w)).collect::<Vec<_>>(), "kv": kv.iter().filter(|(k, _)| k.starts_with("ag3.")).collect::<std::collections::HashMap<_, _>>(), "folder": kv.get("folder"), "gemini": kv.get("gemini").is_some_and(|k| !k.is_empty()), "gemini_end": kv.get("gemini").map(|k| key_end(k)), "look": scan::look(&s.store), "version": env!("CARGO_PKG_VERSION"), "vlc": player::folder().is_some(), "test": std::env::var_os("AFTERGLOW_TEST").is_some()}) }
 #[tauri::command(async)] fn kv_set(s: St, k: String, v: String) { if k.starts_with("ag3.") { s.store.kv_set(&k, &v); if k == "ag3.set" { read_off(&s.store) } } }
 fn read_off(s: &store::Store) { net::OFF.store(s.setting("net") == json!("off"), std::sync::atomic::Ordering::SeqCst) }
 #[tauri::command(async)] fn title(s: St, id: String) -> Option<Value> { scan::one(&s.store, &id) }
@@ -55,6 +55,7 @@ fn bg_name(n: &str) -> bool { n.starts_with("my") && n.len() < 40 && n.bytes().a
 #[tauri::command(async)] fn bg_drop(s: St, id: String) { if bg_name(&id) { for n in [format!("{id}.jpg"), format!("{id}-src.jpg")] { let _ = std::fs::remove_file(s.art.join("bg").join(n)); } } }
 #[tauri::command(async)] fn dark_screens(app: AppHandle, on: bool) { away::dark(&app, on) }
 #[tauri::command(async)] fn theme_play(app: AppHandle, id: String, loud: f64) -> Option<f64> { player::theme::ready(); player::theme::play(&app, &id, loud) }
+#[tauri::command(async)] fn songs(app: AppHandle) -> Value { player::theme::kept(&app) }
 #[tauri::command(async)] fn theme_stop() { player::theme::stop() }
 #[tauri::command(async)] fn about_file(s: St, path: String) -> Result<Value, String> { about::file(&s.store, &path) }
 #[tauri::command(async)] fn locate(s: St, id: String) -> Result<String, String> { remove::locate(&s.store, &id) }
@@ -78,6 +79,7 @@ fn picture(app: &AppHandle, path: &str) -> Option<(Vec<u8>, &'static str)> {
     let st = app.state::<App>(); let p = path.trim_start_matches('/'); if !p.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_./".contains(&b)) || p.contains("..") { return None }
     if let Some(r) = p.strip_prefix("ep/") { let v: Vec<&str> = r.split('/').collect(); return scan::ep_art(&st.store, &st.art, v.first()?, v.get(1)?.parse().ok()?, v.get(2)?.parse().ok()?).map(|b| (b, "image/jpeg")) }
     if let Some((id, n)) = p.strip_prefix("tp/").and_then(|r| r.split_once('/')) { return art::listed(&st.art, id, n).map(|b| (b, "image/jpeg")) }
+    if let Some(n) = p.strip_prefix("song/") { return player::theme::read(n).map(|b| (b, "audio/ogg")) }
     if let Some(n) = p.strip_prefix("bg/") { return std::fs::read(st.art.join("bg").join(n)).ok().map(|b| (b, "image/jpeg")) }
     if let Some(id) = p.strip_prefix("wall/").and_then(|r| r.strip_suffix(".jpg")) { return art::wall(&st.art, id).map(|b| (b, "image/jpeg")) }
     let live = p.strip_prefix("live/"); let (id, k) = live.unwrap_or(p).rsplit_once('.')?.0.rsplit_once('-')?; let kind = if k == "logo" { "image/png" } else { "image/jpeg" };
@@ -132,7 +134,7 @@ fn main() {
             let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::default()).disable_drag_drop_handler().title("Afterglow").browser_accelerator_keys(false).inner_size(1600., 900.).min_inner_size(900., 600.).center().decorations(false).shadow(true).visible(false).focused(!test).skip_taskbar(test).background_color(tauri::window::Color(0, 0, 0, 0)).data_directory(web).build()?;
             let s = app.state::<App>(); if s.store.setting("pos") != json!(0) { if let Some(v) = s.store.kv("window").and_then(|v| serde_json::from_str::<Value>(&v).ok()) { if let (Some(x), Some(y), Some(a), Some(b)) = (v["x"].as_i64(), v["y"].as_i64(), v["w"].as_u64(), v["h"].as_u64()) { if w.available_monitors().is_ok_and(|m| m.iter().any(|m| { let (p, z) = (m.position(), m.size()); x + 200 > p.x as i64 && x < p.x as i64 + z.width as i64 && y >= p.y as i64 - 20 && y < p.y as i64 + z.height as i64 - 100 })) { let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32)); let _ = w.set_size(tauri::PhysicalSize::new(a as u32, b as u32)); } } if v["max"] == true { let _ = w.maximize(); } } else if s.store.setting("max") != json!(0) { let _ = w.maximize(); } } else if s.store.setting("max") != json!(0) { let _ = w.maximize(); } if test { let _ = w.unmaximize(); let _ = w.set_size(tauri::PhysicalSize::new(1920, 1032)); let _ = w.set_position(tauri::PhysicalPosition::new(200, 6000)); } { let (t, b) = look_of(&app.state::<App>().store); theme_icon(&w, &t); dark(&w, &t, &b) }
             // the page asks for the window when its first screen is drawn; a slow start shows the dark window with the logo instead
-            let a = app.handle().clone(); std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(1200)); show_once(&a) }); let a = app.handle().clone(); std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(1500)); player::warm(&a) }); let a = app.handle().clone(); std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(12)); loop { copies::daily(&a.state::<App>().store, &data_dir().join("copies")); std::thread::sleep(std::time::Duration::from_secs(1800)) } }); Ok(()) })
+            let a = app.handle().clone(); std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(1200)); show_once(&a) }); let a = app.handle().clone(); std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(1500)); player::warm(&a); player::theme::keep(&a) }); let a = app.handle().clone(); std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(12)); loop { copies::daily(&a.state::<App>().store, &data_dir().join("copies")); std::thread::sleep(std::time::Duration::from_secs(1800)) } }); Ok(()) })
         .on_window_event(|w, e| {
             let a = w.app_handle();
             match e {
@@ -154,6 +156,6 @@ fn main() {
                 _ => {}
             }
         })
-        .invoke_handler(tauri::generate_handler![update::update_check, update::update_now, boot, kv_set, title, look, check, pick_folder, identify, ai_route, ai_ask, ai_stop, ai_key, ai_getkey, open_link, from_tmdb, save_file, play, play_cmd, play_stop, in_vlc, sub_file, forget, marks_of, reveal, about_file, tidy_plan, tidy_go, tidy_undo, disk_space, discord, open_with, first_file, bg_save, bg_drop, dark_screens, theme_play, theme_stop, locate, remove_files, small, hidden, unhide, places, set_places, forget_all, subs_of, sub_text, sub_drop, sub_online, copy_text, lb_feed, lb_data, lb_file, lb_send, set_icon, shown, thumb, copies, copy_take])
+        .invoke_handler(tauri::generate_handler![update::update_check, update::update_now, songs, free::free_get, free::free_stop, free::region, boot, kv_set, title, look, check, pick_folder, identify, ai_route, ai_ask, ai_stop, ai_key, ai_getkey, open_link, from_tmdb, save_file, play, play_cmd, play_stop, in_vlc, sub_file, forget, marks_of, reveal, about_file, tidy_plan, tidy_go, tidy_undo, disk_space, discord, open_with, first_file, bg_save, bg_drop, dark_screens, theme_play, theme_stop, locate, remove_files, small, hidden, unhide, places, set_places, forget_all, subs_of, sub_text, sub_drop, sub_online, copy_text, lb_feed, lb_data, lb_file, lb_send, set_icon, shown, thumb, copies, copy_take])
         .run(tauri::generate_context!()).expect("Afterglow could not start");
 }

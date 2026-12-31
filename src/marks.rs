@@ -63,7 +63,7 @@ fn all(app: &AppHandle, rel: &str) -> Value {
 pub fn soon(app: &AppHandle) {
     static ON: AtomicBool = AtomicBool::new(false); if ON.swap(true, Ordering::SeqCst) { return } let a = app.clone();
     std::thread::spawn(move || { let st = a.state::<App>(); let mut v: Vec<FileRow> = st.store.files().into_iter().filter(|f| f.id.is_some() && f.state != crate::extras::STATE && st.store.marks(&f.path).is_none()).collect(); v.sort_by_key(|f| f.episode.is_none());
-        if !v.is_empty() && net::online() { let mut empty = 0; for f in v { let had = st.store.marks(&f.path).is_some(); get(&a, &f.path); if !had && st.store.marks(&f.path).is_none() { empty += 1; if empty > 5 { break } } else { empty = 0 } std::thread::sleep(Duration::from_millis(700)); } } ON.store(false, Ordering::SeqCst); });
+        if !v.is_empty() && net::online() { let mut empty = 0; for f in v { let had = st.store.marks(&f.path).is_some(); get(&a, &f.path); if !had && st.store.marks(&f.path).is_none() { empty += 1; if empty > 5 { break } } else { empty = 0 } std::thread::sleep(Duration::from_millis(700)); } } ON.store(false, Ordering::SeqCst); crate::player::theme::keep(&a) });
 }
 #[cfg(test)] mod tests { use super::*;
     #[test] fn chapter_names() { let c = |v: &[(f64, &str)]| v.iter().map(|x| (x.0, x.1.to_string())).collect::<Vec<_>>();

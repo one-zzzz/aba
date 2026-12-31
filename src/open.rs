@@ -57,7 +57,7 @@ fn frame(f: &mut std::fs::File, op: u32, v: &Value) -> std::io::Result<()> {
 
 fn join(id: &str) -> Option<std::fs::File> {
     (0..4).find_map(|i| {
-        let mut f = std::fs::OpenOptions::new().read(true).write(true).open(format!(r"\\.\pipe\discord-ipc-{i}")).ok()?;
+        let mut f = std::fs::OpenOptions::new().read(true).write(true).open(format!(r"\\.\pipe\{}discord-ipc-{i}", if std::env::var_os("AFTERGLOW_TEST").is_some() { "afterglow-test-" } else { "" })).ok()?;
         frame(&mut f, 0, &json!({"v": 1, "client_id": id})).ok()?;
         let mut h = [0u8; 8];
         f.read_exact(&mut h).ok()?;
@@ -66,6 +66,18 @@ fn join(id: &str) -> Option<std::fs::File> {
         f.read_exact(&mut b).ok()?;
         (h[0] == 1).then_some(f)
     })
+}
+
+const MARK: &str = "https://raw.githubusercontent.com/one-zzzz/afterglow/main/docs/icon.png";
+static ICON: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+fn icon(id: &str) -> String {
+    let mut g = ICON.lock().unwrap_or_else(|e| e.into_inner());
+    if g.as_ref().is_none_or(|x| x.0 != id) {
+        let own = crate::net::get(&format!("https://discord.com/api/v10/applications/{id}/rpc")).ok().and_then(|v| v["icon"].as_str().filter(|h| h.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')).map(|h| format!("https://cdn.discordapp.com/app-icons/{id}/{h}.png?size=256")));
+        *g = Some((id.to_string(), own.unwrap_or_else(|| MARK.into())));
+    }
+    g.as_ref().map(|x| x.1.clone()).unwrap_or_default()
 }
 
 pub fn discord(id: &str, what: &Value) -> Result<(), String> {
@@ -82,8 +94,15 @@ pub fn discord(id: &str, what: &Value) -> Result<(), String> {
         if a["state"].as_str().is_some_and(|s| s.len() < 2) {
             a.as_object_mut().unwrap().remove("state");
         }
+        let mark = icon(id);
+        a["assets"] = match what["img"].as_str().filter(|u| u.starts_with("https://images.metahub.space/poster/")) {
+            Some(u) => json!({"large_image": u, "large_text": what["t"], "small_image": mark, "small_text": "Afterglow"}),
+            None => json!({"large_image": mark, "large_text": "Afterglow"}),
+        };
         if let Some(e) = what["end"].as_i64().filter(|e| *e > 0) {
             a["timestamps"] = json!({"end": e});
+        } else if let Some(b) = what["start"].as_i64().filter(|b| *b > 0) {
+            a["timestamps"] = json!({"start": b});
         }
         a
     };

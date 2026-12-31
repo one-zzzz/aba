@@ -6,7 +6,7 @@
 
 A Windows app for the movies and shows that are already on your PC. It turns a folder of video files into a library with posters, backgrounds, descriptions, collections, lists and a player.
 
-There is no account, no server and no subscription. Names and pictures are fetched once and saved, so your library also works without internet. Your video files are only read, never renamed, moved or changed. Only Delete and Tidy change them, and only when you ask for it: Delete uses the Recycle Bin, right away or on a later day you picked, and Tidy can be undone.
+There is no account, no server and no subscription. Names and pictures are fetched once and saved, so your library also works without internet. When it starts, it asks GitHub once whether there is a newer version. Nothing about you or your library is sent, and with the internet set to Never in Settings it does not ask. Your video files are only read, never renamed, moved or changed. Only Delete and Tidy change them, and only when you ask for it: Delete uses the Recycle Bin, right away or on a later day you picked, and Tidy can be undone.
 
 ## What it does
 
@@ -23,9 +23,11 @@ There is no account, no server and no subscription. Names and pictures are fetch
 - **Cleans up**: watched movies and finished seasons in one place, delete now or on a later day, the biggest files, and clean names for files and folders with undo.
 - **Darkens your other screens** in full screen, pauses when the PC is locked, and plays the theme song on the page of a show.
 - **Remembers where you stopped**, what you watched and which episode comes next.
+- **For titles you don't have**: where to watch them in your country, and a free download from the Internet Archive for films that are in the public domain.
+- **Discord status** (optional): what you watch, with its poster and the time.
 - **Lists**, with import and export as `.json`.
 - **Skips the theme song** when the times are known, from chapters in the file or from free databases.
-- **Subtitles** from files beside the video, from inside `.mkv` files, or found online for free.
+- **Subtitles** from files beside the video, from inside `.mkv` files, found online for free, or dropped on the player or on a title's page.
 - **Letterboxd**: films from your public diary are ticked as watched.
 - **Four themes**, several fonts, and settings for nearly everything.
 - **Check with AI** (optional): asks Gemini with your own free key, or opens Claude with the question already written, when a file can't be recognized.
