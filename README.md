@@ -6,12 +6,22 @@
 
 A Windows app for the movies and shows that are already on your PC. It turns a folder of video files into a library with posters, backgrounds, descriptions, collections, lists and a player.
 
-There is no account, no server and no subscription. Names and pictures are fetched once and saved, so your library also works without internet. Your video files are only ever read, never renamed, moved or changed.
+There is no account, no server and no subscription. Names and pictures are fetched once and saved, so your library also works without internet. Your video files are only read, never renamed, moved or changed. Only Delete and Tidy change them, and only when you ask for it: Delete uses the Recycle Bin, right away or on a later day you picked, and Tidy can be undone.
 
 ## What it does
 
 - **Finds the right title from messy file names**, using the name, the year and the real length of the video. When it isn't sure, it asks instead of guessing.
 - **Plays with VLC inside its own window**: subtitles, audio tracks, speed, sleep timer, pictures on the timeline, an episode viewer, and volume up to 200%.
+- **Pops the video out** into a small window that stays on top while you do something else.
+- **Shows downloads as they come in**, with how far each one is, and never takes a half-finished file for a whole one.
+- **Keeps deleted scenes and extras apart**, in their own rows under the seasons.
+- **Counts down to the next episode** of shows you have, with the date in your own time.
+- **Home** has rows for what plays next, movies kept for a few days, series you started, the best of a decade and movies you forgot about.
+- **Helps you choose**: only what ends before a time you pick, this or that, or a whole series in a row.
+- **Your own stars**, a poster card for the whole screen, and corrections to any detail.
+- **Themes from your own colors or a picture**, which can also be the background.
+- **Cleans up**: watched movies and finished seasons in one place, delete now or on a later day, the biggest files, and clean names for files and folders with undo.
+- **Darkens your other screens** in full screen, pauses when the PC is locked, and plays the theme song on the page of a show.
 - **Remembers where you stopped**, what you watched and which episode comes next.
 - **Lists**, with import and export as `.json`.
 - **Skips the theme song** when the times are known, from chapters in the file or from free databases.

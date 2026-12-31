@@ -11,7 +11,16 @@ pub fn bytes(u: &str) -> Result<Vec<u8>, String> { if off() { return Err("The in
 pub fn get(u: &str) -> Result<Value, String> { serde_json::from_slice(&bytes(u)?).map_err(|e| e.to_string()) }
 pub fn get_with(u: &str, k: &str, v: &str) -> Result<Value, String> { WEB.get(u).header(k, v).call().map_err(|e| match e { ureq::Error::StatusCode(c) => c.to_string(), e => e.to_string() })?.body_mut().read_json().map_err(|e| e.to_string()) }
 pub fn post(u: &str, head: &[(&str, &str)], body: &Value) -> Result<Value, String> { if off() { return Err("The internet is turned off in Settings".into()) } let mut r = WEB.post(u).config().http_status_as_error(false).timeout_global(Some(Duration::from_secs(60))).build(); for (k, v) in head { r = r.header(*k, *v) } let mut a = r.send_json(body).map_err(|e| e.to_string())?; let ok = a.status().is_success(); let s = a.status().as_u16(); let v: Value = a.body_mut().read_json().map_err(|e| e.to_string())?; if ok { Ok(v) } else { Err(format!("{s} {}", v["error"]["message"].as_str().unwrap_or(""))) } }
-pub fn online() -> bool { bytes(&format!("{CINE}/manifest.json")).is_ok() }
+static ASK: LazyLock<ureq::Agent> = LazyLock::new(|| ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(4))).user_agent("Afterglow/0.1 (movie library)").build().into());
+static GONE: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+pub fn online() -> bool {
+    if off() || GONE.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|t| t.elapsed() < Duration::from_secs(5)) {
+        return false;
+    }
+    let ok = ASK.get(&format!("{CINE}/manifest.json")).call().ok().and_then(|mut r| r.body_mut().read_json::<Value>().ok()).is_some_and(|v| v["id"].is_string());
+    *GONE.lock().unwrap_or_else(|e| e.into_inner()) = (!ok).then(std::time::Instant::now);
+    ok
+}
 pub fn enc(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
 
 fn series(k: &str) -> &str { if k == "show" { "series" } else { "movie" } }

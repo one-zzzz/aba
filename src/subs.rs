@@ -27,7 +27,7 @@ const LANG: &[(&str, &[&str])] = &[
     ("Icelandic", &["ice", "isl", "is"]), ("Tamil", &["tam", "ta"]), ("Telugu", &["tel", "te"]), ("Catalan", &["cat", "ca"]),
     ("Basque", &["baq", "eus", "eu"]), ("Galician", &["glg", "gl"]),
 ];
-fn lang(code: &str) -> Option<&'static str> {
+pub fn lang(code: &str) -> Option<&'static str> {
     let c = code.to_lowercase();
     let c = c.split('-').next().unwrap_or("");
     LANG.iter().find(|l| l.1.contains(&c)).map(|l| l.0)
@@ -57,7 +57,7 @@ fn beside(video: &Path, root: &Path) -> Vec<(PathBuf, String)> {
     let stem = video.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
     let all = dir(home);
     // samples and tiny clips are not a second film
-    let alone = home != root && all.iter().filter(|p| VIDEO.contains(&ext(p).as_str()) && p.as_path() != video).all(|p| std::fs::metadata(p).is_ok_and(|m| m.len() < 5 << 20 || m.len() < 120 << 20 && p.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().contains("sample"))));
+    let alone = home != root && all.iter().filter(|p| VIDEO.contains(&ext(p).as_str()) && p.as_path() != video).all(|p| std::fs::metadata(p).is_ok_and(|m| m.len() < 5 << 20 || m.len() < 120 << 20 && p.file_name().is_some_and(|n| crate::scan::sample(&n.to_string_lossy().to_lowercase()))));
     let longer: Vec<String> = all.iter().filter(|p| VIDEO.contains(&ext(p).as_str())).filter_map(|p| Some(p.file_stem()?.to_string_lossy().to_lowercase())).filter(|o| o.len() > stem.len() && o.starts_with(&stem)).collect();
     let mut out = vec![];
     let mut take = |p: &Path, any: bool| {

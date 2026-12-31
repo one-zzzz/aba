@@ -26,8 +26,9 @@
 <main id="main"></main>
 <section id="player" hidden aria-label="Player">
   <div class="ptop"><div id="pdrag" data-tauri-drag-region="deep"></div><button class="btn" data-p="close">Back</button><div><b id="pt"></b><small id="ps"></small></div></div>
-  <div id="pbox"></div><div id="pload" hidden></div><div id="sub" hidden></div>
+  <div id="pbox"></div><div id="pz" hidden></div><div id="pload" hidden></div><div id="sub" hidden></div>
   <div id="place" hidden><div><b>Drag the subtitles where you want them</b><small>Scroll to change the size</small></div><button class="btn sm" data-p="placehome">Normal place</button><button class="btn sm main" data-p="placedone">Done</button></div><div id="pmid"></div>
+  <div id="pmini"><div><button data-p="small" data-ic="full" aria-label="Normal size" title="Normal size"></button><button data-p="close" data-ic="close" aria-label="Close" title="Close"></button></div><div><button data-p="back" id="mbk"></button><button data-p="toggle" id="mtog" aria-label="Pause"></button><button data-p="fwd" id="mfw"></button></div><i id="mbar"><b></b></i></div>
   <button id="pskip" data-p="skip" hidden></button>
   <div id="pnext" hidden></div>
   <div class="pbot">
@@ -37,7 +38,7 @@
     <div class="pbtn">
       <div><div class="pvol"><button data-p="mute" data-ic="vol" aria-label="Mute"></button><input id="pv" type="range" min="0" max="100" aria-label="Volume"></div></div>
       <div><button data-p="back" id="pbk"></button><button data-p="toggle" id="ptog" aria-label="Pause"></button><button data-p="fwd" id="pfw"></button></div>
-      <div><button data-p="eps" id="pep" hidden>Episodes</button><button data-p="subs">Subtitles</button><button data-p="aud">Audio</button><button data-p="shape">Picture</button><button data-p="rate" id="prt" aria-label="Speed">1×</button><button data-p="nap" id="pnap" data-ic="moon" aria-label="Sleep timer" title="Sleep timer"></button><button data-p="vlc" title="Open the same second in normal VLC">VLC</button><button data-p="full" data-ic="full" aria-label="Full screen"></button></div>
+      <div><button data-p="eps" id="pep" hidden>Episodes</button><button data-p="subs">Subtitles</button><button data-p="aud">Audio</button><button data-p="shape">Picture</button><button data-p="rate" id="prt" aria-label="Speed">1×</button><button data-p="nap" id="pnap" data-ic="moon" aria-label="Sleep timer" title="Sleep timer"></button><button data-p="vlc" title="Open the same second in normal VLC">VLC</button><button data-p="small" data-ic="pop" aria-label="Pop-out window" title="Pop-out window"></button></div>
     </div>
   </div>
 </section>

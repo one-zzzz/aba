@@ -1,5 +1,5 @@
 //! Reads what a file name and the file itself say. Files are only ever opened for reading.
-use std::{fs::File, io::{Read, Seek, SeekFrom}, path::Path};
+use std::{fs::{File, Metadata}, io::{Read, Seek, SeekFrom}, os::windows::{ffi::OsStrExt, fs::MetadataExt}, collections::HashMap, path::{Path, PathBuf}, sync::Mutex, time::{Duration, SystemTime}};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Named { pub title: String, pub year: Option<i32>, pub season: Option<u32>, pub episode: Option<u32>, pub ep_title: String, pub quality: String, pub hdr: bool }
@@ -48,7 +48,7 @@ fn loose(w: &[String]) -> Option<(usize, u32, usize)> {
         if let Some(n) = x.strip_prefix("ep").and_then(short).or_else(|| x.strip_prefix('e').filter(|d| d.len() > 1).and_then(short)) { return Some((i, n, 1)) }
         if matches!(x, "episode" | "ep" | "eps") && norm(&l[..i].join(" ")) != "starwars" { if let Some(n) = l.get(i + 1).and_then(|x| short(x)) { return Some((i, n, 2)) } }
         let of = |a: &str, b: &str| -> Option<u32> { let (n, m): (u32, u32) = (a.parse().ok()?, b.parse().ok()?); (n > 0 && m > 2 && n <= m && m < 100).then_some(n) };
-        if let Some(n) = x.split_once("of").and_then(|(a, b)| of(a, b)) { return Some((i, n, 1)) } if l.get(i + 1).is_some_and(|x| x == "of") { if let Some(n) = l.get(i + 2).and_then(|b| of(x, b)) { return Some((i, n, 3)) } } None
+        let p = (i > 1 && l[i - 1] == "part") as usize; if let Some(n) = x.split_once("of").and_then(|(a, b)| of(a, b)) { return Some((i - p, n, 1 + p)) } if l.get(i + 1).is_some_and(|x| x == "of") { if let Some(n) = l.get(i + 2).and_then(|b| of(x, b)) { return Some((i - p, n, 3 + p)) } } None
     })
 }
 /// The day in the name of a daily show: "2024.03.15", "15-03-2024". The place, the year, month and day, the words used.
@@ -180,10 +180,39 @@ fn be(b: &[u8]) -> u64 { b.iter().fold(0, |a, x| a << 8 | *x as u64) }
 fn read_at(f: &mut File, at: u64, n: usize) -> Option<Vec<u8>> { f.seek(SeekFrom::Start(at)).ok()?; let mut b = vec![0; n]; f.read_exact(&mut b).ok()?; Some(b) }
 /// Download programs often make the whole file first and fill it in later. If any of a few spots is still empty,
 /// the file is not finished.
+static HALF: Mutex<Option<HashMap<PathBuf, (u64, u64, Option<SystemTime>)>>> = Mutex::new(None);
+static FULL: Mutex<Option<HashMap<PathBuf, u64>>> = Mutex::new(None);
 pub fn whole(p: &Path) -> bool {
-    let Ok(mut f) = File::open(p) else { return false }; let Ok(z) = f.metadata().map(|m| m.len()) else { return false };
+    let Ok(m) = std::fs::metadata(p) else { return false }; let now = (m.len(), there(p, &m), m.modified().ok());
+    if HALF.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|h| h.get(p)).is_some_and(|x| *x == now) { return false }
+    let ok = read_whole(p); let mut g = HALF.lock().unwrap_or_else(|e| e.into_inner()); let h = g.get_or_insert_with(HashMap::new); if ok { h.remove(p); } else { h.insert(p.to_path_buf(), now); } ok
+}
+fn read_whole(p: &Path) -> bool {
+    let Ok(mut f) = File::open(p) else { return false }; let Ok(m) = f.metadata() else { return false }; let z = m.len(); if there(p, &m) < z { return false }
+    if m.modified().ok().and_then(|t| t.elapsed().ok()).is_none_or(|d| d < Duration::from_secs(172_800)) && total(&mut f, z).is_some_and(|t| t > z) { return false }
     let mut b = vec![0u8; 65536]; for i in 0..6u64 { let at = (z.saturating_sub(65536)) / 5 * i; if f.seek(SeekFrom::Start(at)).is_err() { return false } let Ok(n) = f.read(&mut b) else { return false }; let n = if i == 0 { n.min(16) } else { n }; if n == 0 || b[..n].iter().all(|x| *x == 0) { return false } } true
 }
+pub fn sparse(m: &Metadata) -> bool { m.file_attributes() & 0x200 != 0 }
+fn there(p: &Path, m: &Metadata) -> u64 {
+    if !sparse(m) { return m.len() }
+    let w: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect(); let mut hi = 0u32;
+    let lo = unsafe { windows_sys::Win32::Storage::FileSystem::GetCompressedFileSizeW(w.as_ptr(), &mut hi) };
+    if lo == u32::MAX && hi == 0 { m.len() } else { (hi as u64) << 32 | lo as u64 }
+}
+fn total(f: &mut File, z: u64) -> Option<u64> {
+    let b = read_at(f, 0, z.min(4096) as usize)?;
+    if b.get(..4)? == [0x1A, 0x45, 0xDF, 0xA3] {
+        let (n, u) = vint(&b[4..], false)?; let at = 4 + u + n as usize; if b.get(at..at + 4)? != [0x18, 0x53, 0x80, 0x67] { return None }
+        let (n, u) = vint(b.get(at + 4..)?, false)?; return (n != (1u64 << (7 * u)) - 1).then_some((at + 4 + u) as u64 + n);
+    }
+    if !matches!(b.get(4..8)?, b"ftyp") { return None } let mut o = 0u64;
+    for _ in 0..64 { if o >= z { return Some(o) } let h = read_at(f, o, 16.min((z - o) as usize))?; let mut n = be(h.get(..4)?); if n == 1 { n = be(h.get(8..16)?) } if n < 8 || !h.get(4..8)?.iter().all(|c| c.is_ascii_graphic() || *c == b' ') { return None } o += n } None
+}
+pub fn progress(p: &Path) -> Option<u8> {
+    let m = std::fs::metadata(p).ok()?; let known = FULL.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|h| h.get(p).copied());
+    let t = match known { Some(t) => t, None => { if there(p, &m) == 0 { return None } let t = total(&mut File::open(p).ok()?, m.len())?.max(1); FULL.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(p.to_path_buf(), t); t } }; Some((there(p, &m).min(t) * 100 / t).min(99) as u8)
+}
+pub fn settled(p: &Path) -> bool { let Ok(m) = std::fs::metadata(p) else { return true }; m.len() > 5 << 20 && m.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d > Duration::from_secs(60)) && whole(p) }
 pub fn probe(p: &Path) -> Probe { let mut f = match File::open(p) { Ok(f) => f, Err(_) => return Probe::default() }; mp4(&mut f).or_else(|| mkv(&mut f)).unwrap_or_default() }
 fn mp4(f: &mut File) -> Option<Probe> {
     let end = f.metadata().ok()?.len(); let mut o = 0;
@@ -440,6 +469,9 @@ mod tests {
         (r"Gladiator - Disc 2.avi", "Gladiator", None, None, None),
         (r"Gladiator.CD1.avi", "Gladiator", None, None, None),
         (r"Deathly Hallows part1.mkv", "Deathly Hallows Part 1", None, None, None),
+        (r"The Lost Valley Part 1 of 3.mkv", "The Lost Valley", None, Some(1), Some(1)),
+        (r"The.Lost.Valley.Part.3of3.720p.mkv", "The Lost Valley", None, Some(1), Some(3)),
+        (r"Night Train 2 of 6.mkv", "Night Train", None, Some(1), Some(2)),
         (r"The Godfather Trilogy (1972)\The Godfather Part II.mkv", "The Godfather Part II", None, None, None),
         (r"The Twilight Saga New Moon (2009)\New Moon.mp4", "The Twilight Saga New Moon", Some(2009), None, None),
         (r"Marvel Collection\01 - Iron Man (2008).mkv", "Iron Man", Some(2008), None, None),
@@ -461,4 +493,48 @@ mod tests {
     #[test] fn several() { assert_eq!(with(r"a\F.S02E01E02.mkv", 2, 1), [2]); assert_eq!(with("F.S02E01-E03.1080p.mkv", 2, 1), [2, 3]); assert_eq!(with("F.S02E01-02.mkv", 2, 1), [2]); assert!(with("F.S02E01-1080p.mkv", 2, 1).is_empty()); assert!(with("F.S02E01.E2.mkv", 2, 1).is_empty()); assert_eq!(with("F - 1x05-06.mkv", 1, 5), [6]);
         for (n, w) in [("Show S01E01-S01E02.mkv", vec![2]), ("Show S01E01+E02.mkv", vec![2]), ("Show S01E01 & E02.mkv", vec![2]), ("Show 1x01-1x02.mkv", vec![2]), ("Show - 01-02.mkv", vec![2]), ("Show S01E01 E02 Name.mkv", vec![2]), ("Show S01E01 - 24 Hours.mkv", vec![]), ("Show.S01E01.Eleven.mkv", vec![]), ("Show S01E01-E04.mkv", vec![2, 3, 4])] { assert_eq!(with(n, 1, 1), w, "{n}") } }
     #[test] fn comparing() { assert_eq!(alike("Men In Black II", "Men in Black 2"), 1.); assert_eq!(alike("The Incredibles", "Incredibles"), 1.); assert_eq!(alike("Peter Pan Wendy", "Peter Pan & Wendy"), 1.); assert!(alike("Nope", "NOPE (Reimagined)") < 0.7); assert!(alike("PiratesoftheCaribbeanCurseoftheBlackPearl", "Pirates of the Caribbean: The Curse of the Black Pearl") > 0.9); }
+}
+#[cfg(test)]
+mod part_tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn half_files_are_not_whole() {
+        let d = std::env::temp_dir().join("afterglow-part");
+        std::fs::create_dir_all(&d).unwrap();
+        let head = |n: u64| {
+            let mut b = vec![0x1A, 0x45, 0xDF, 0xA3, 0x84, 1, 2, 3, 4, 0x18, 0x53, 0x80, 0x67, 0x01];
+            b.extend(&n.to_be_bytes()[1..]);
+            b
+        };
+        let body = vec![7u8; 6 << 20];
+        let p = d.join("a.mkv");
+        let write = |total: u64, len: usize| {
+            let mut f = File::create(&p).unwrap();
+            let h = head(total - 21);
+            f.write_all(&h).unwrap();
+            f.write_all(&body[..len - h.len()]).unwrap();
+        };
+        write(6_000_000, 6_000_000);
+        assert!(whole(&p));
+        assert_eq!(progress(&p), Some(99));
+        write(6_000_000, 3_000_000);
+        assert!(!whole(&p));
+        assert_eq!(progress(&p), Some(50));
+        let q = d.join("b.mkv");
+        std::fs::write(&q, []).unwrap();
+        assert!(std::process::Command::new("fsutil").args(["sparse", "setflag"]).arg(&q).output().unwrap().status.success());
+        {
+            let mut f = std::fs::OpenOptions::new().write(true).open(&q).unwrap();
+            f.write_all(&head(60_000_000 - 21)).unwrap();
+            f.write_all(&body).unwrap();
+            for i in 1..6u64 {
+                f.seek(SeekFrom::Start(59_934_464 / 5 * i)).unwrap();
+                f.write_all(&body[..65536]).unwrap();
+            }
+        }
+        let n = progress(&q).unwrap();
+        assert!(!whole(&q) && (8..20).contains(&n), "{n}");
+    }
 }

@@ -42,9 +42,19 @@ fn online(id: &str, f: &FileRow) -> Result<Value, String> {
         Err(e) if e == "404" => answered = true, Err(_) => {} } }
     if answered { Ok(o) } else { Err("no answer".into()) }
 }
+fn real(mut v: Value) -> Value {
+    if v["intro"][0].as_f64().zip(v["intro"][1].as_f64()).is_some_and(|(a, b)| a < 1. && b < 20.) {
+        v["intro"] = Value::Null;
+    }
+    v
+}
 /// The times for one file. Saved ones are used; an empty answer is asked again after a week.
 pub fn get(app: &AppHandle, rel: &str) -> Value {
-    let st = app.state::<App>(); let s = &st.store; if let Some((v, at)) = s.marks(rel) { if v["intro"].is_array() || v["credits"].is_array() || now() - at < 7 * 86400 { return v } }
+    real(all(app, rel))
+}
+fn all(app: &AppHandle, rel: &str) -> Value {
+    let st = app.state::<App>(); let s = &st.store;
+    if let Some((v, at)) = s.marks(rel) { if v["intro"].is_array() || v["credits"].is_array() || now() - at < 7 * 86400 { return v } }
     let Some(f) = s.file(rel) else { return json!({}) }; let p = Path::new(&s.kv("folder").unwrap_or_default()).join(rel); let mut o = from_file(&chapters(&p), f.secs);
     if o["intro"].is_null() || o["credits"].is_null() { if let Some(id) = &f.id { match online(id, &f) { Ok(v) => for k in ["intro", "credits"] { if o[k].is_null() && v[k].is_array() { o[k] = v[k].clone() } }, /* half an answer is not written down, so it is asked again */ Err(_) => return o } } }
     s.set_marks(rel, &o); o
@@ -52,7 +62,7 @@ pub fn get(app: &AppHandle, rel: &str) -> Value {
 /// Fetches the times of everything new ahead of playing, shows first, slowly and once.
 pub fn soon(app: &AppHandle) {
     static ON: AtomicBool = AtomicBool::new(false); if ON.swap(true, Ordering::SeqCst) { return } let a = app.clone();
-    std::thread::spawn(move || { let st = a.state::<App>(); let mut v: Vec<FileRow> = st.store.files().into_iter().filter(|f| f.id.is_some() && st.store.marks(&f.path).is_none()).collect(); v.sort_by_key(|f| f.episode.is_none());
+    std::thread::spawn(move || { let st = a.state::<App>(); let mut v: Vec<FileRow> = st.store.files().into_iter().filter(|f| f.id.is_some() && f.state != crate::extras::STATE && st.store.marks(&f.path).is_none()).collect(); v.sort_by_key(|f| f.episode.is_none());
         if !v.is_empty() && net::online() { let mut empty = 0; for f in v { let had = st.store.marks(&f.path).is_some(); get(&a, &f.path); if !had && st.store.marks(&f.path).is_none() { empty += 1; if empty > 5 { break } } else { empty = 0 } std::thread::sleep(Duration::from_millis(700)); } } ON.store(false, Ordering::SeqCst); });
 }
 #[cfg(test)] mod tests { use super::*;

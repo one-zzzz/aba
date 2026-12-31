@@ -1,6 +1,6 @@
 [package]
 name = "afterglow"
-version = "0.1.0"
+version = "1.14.0"
 edition = "2021"
 license = "MIT"
 description = "Afterglow, an offline movie and show library"
@@ -21,7 +21,8 @@ libloading = "0.9"
 rfd = "0.18"
 flate2 = "1"
 encoding_rs = "0.8"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Threading", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_System_Power", "Win32_UI_Shell", "Win32_UI_HiDpi", "Win32_System_SystemInformation"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Threading", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_System_Power", "Win32_UI_Shell", "Win32_UI_HiDpi", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_Graphics_Dwm", "Win32_System_StationsAndDesktops"] }
+windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }
 
 [features]
 default = ["custom-protocol"]

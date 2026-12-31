@@ -93,6 +93,10 @@ pub fn listed(dir: &Path, id: &str, name: &str) -> Option<Vec<u8>> {
     let p = dir.join("live").join(format!("tmdb-{name}")); if let Ok(b) = std::fs::read(&p) { return Some(b) }
     let i = open(&bytes(&format!("https://image.tmdb.org/t/p/w500/{name}")).ok()?).ok()?; jpg(&fit(&i, 400, 600, (0.5, 0.3)), &p, 88).ok()?; std::fs::read(&p).ok()
 }
+pub fn wall(dir: &Path, id: &str) -> Option<Vec<u8>> {
+    if blocked(id, "poster") { return None } let p = path(&dir.join("live"), id, "wall"); if let Ok(b) = std::fs::read(&p) { return Some(b) }
+    let b = fixed(id, "poster").map(|b| b.to_vec()).map(Ok).unwrap_or_else(|| bytes(&format!("{NET}/poster/large/{id}/img"))).ok()?; jpg(&fit(&open(&b).ok()?, 1000, 1500, (0.5, 0.5)), &p, 88).ok()?; std::fs::read(&p).ok()
+}
 pub fn live(dir: &Path, id: &str, k: &str) -> Option<Vec<u8>> {
     let p = path(&dir.join("live"), id, k); if let Ok(b) = std::fs::read(&p) { return Some(b) } if let Some(b) = fixed(id, if k == "card" { "bg" } else { k }) { if k == "card" { jpg(&fit(&open(b).ok()?, 640, 360, (0.5, 0.3)), &p, 88).ok()?; return std::fs::read(&p).ok() } return Some(b.to_vec()) } if blocked(id, k) || k == "card" && blocked(id, "bg") { return None }
     let (u, w, h) = match k { "poster" => ("poster/medium", 400, 600), "bg" => ("background/large", 1920, 1080), "card" => ("background/medium", 640, 360), "logo" => ("logo/medium", 0, 0), _ => return None };
