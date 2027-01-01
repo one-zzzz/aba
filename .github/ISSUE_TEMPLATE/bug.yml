@@ -1,0 +1,28 @@
+name: Something is wrong
+description: Tell me what happened and how to see it again
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you saw. Hide anything private in pictures.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Afterglow version
+      description: It is in Settings, under Look.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows and VLC version
+      placeholder: Windows 11, VLC 3.0.21
+  - type: textarea
+    id: file
+    attributes:
+      label: The file name, if it is about one video
+      description: The name is enough. Please don't upload the video.

@@ -6,7 +6,16 @@
 
 A Windows app for the movies and shows that are already on your PC. It turns a folder of video files into a library with posters, backgrounds, descriptions, collections, lists and a player.
 
+![The Home page: a large picture of one movie, and a row of what you were watching](docs/screens/home.jpg)
+
 There is no account, no server and no subscription. Names and pictures are fetched once and saved, so your library also works without internet. When it starts, it asks GitHub once whether there is a newer version. Nothing about you or your library is sent, and with the internet set to Never in Settings it does not ask. Your video files are only read, never renamed, moved or changed. Only Delete and Tidy change them, and only when you ask for it: Delete uses the Recycle Bin, right away or on a later day you picked, and Tidy can be undone.
+
+| | |
+|---|---|
+| ![All movies with their posters](docs/screens/movies.jpg) | ![A show with its episodes](docs/screens/show.jpg) |
+| ![The player with subtitles](docs/screens/player.jpg) | ![Rows on Home with ideas for tonight](docs/screens/rows.jpg) |
+
+These are real screenshots. The movies in them are made up, and so are their posters.
 
 ## Download
 
