@@ -8,6 +8,12 @@ A Windows app for the movies and shows that are already on your PC. It turns a f
 
 There is no account, no server and no subscription. Names and pictures are fetched once and saved, so your library also works without internet. When it starts, it asks GitHub once whether there is a newer version. Nothing about you or your library is sent, and with the internet set to Never in Settings it does not ask. Your video files are only read, never renamed, moved or changed. Only Delete and Tidy change them, and only when you ask for it: Delete uses the Recycle Bin, right away or on a later day you picked, and Tidy can be undone.
 
+## Download
+
+**[Download Afterglow for Windows](https://github.com/one-zzzz/afterglow/releases/latest/download/afterglow.exe)**, open it and choose your movie folder. There is nothing to install apart from [VLC](#what-you-need).
+
+The file is not signed, so Windows may show a warning the first time. What changed in each version is on the [releases page](https://github.com/one-zzzz/afterglow/releases).
+
 ## What it does
 
 - **Finds the right title from messy file names**, using the name, the year and the real length of the video. When it isn't sure, it asks instead of guessing.
