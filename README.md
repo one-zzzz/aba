@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/icon.png" width="128" alt="Afterglow"></p>
+<img width="1920" height="1080" alt="Desktop Screenshot 2027 01 01 - 15 43 54 77" src="https://github.com/user-attachments/assets/689da201-deaf-4972-b6d6-7e1c585cffe8" /><p align="center"><img src="docs/icon.png" width="128" alt="Afterglow"></p>
 
 # Afterglow
 
@@ -6,16 +6,57 @@
 
 A Windows app for the movies and shows that are already on your PC. It turns a folder of video files into a library with posters, backgrounds, descriptions, collections, lists and a player.
 
-![The Home page: a large picture of one movie, and a row of what you were watching](docs/screens/home.jpg)
-
 There is no account, no server and no subscription. Names and pictures are fetched once and saved, so your library also works without internet. When it starts, it asks GitHub once whether there is a newer version. Nothing about you or your library is sent, and with the internet set to Never in Settings it does not ask. Your video files are only read, never renamed, moved or changed. Only Delete and Tidy change them, and only when you ask for it: Delete uses the Recycle Bin, right away or on a later day you picked, and Tidy can be undone.
 
-| | |
-|---|---|
-| ![All movies with their posters](docs/screens/movies.jpg) | ![A show with its episodes](docs/screens/show.jpg) |
-| ![The player with subtitles](docs/screens/player.jpg) | ![Rows on Home with ideas for tonight](docs/screens/rows.jpg) |
+## Screenshots
 
-These are real screenshots. The movies in them are made up, and so are their posters.
+**Home**<img width="1920" height="1080" alt="Desktop Screenshot 2027 01 01 - 15 43 32 69" src="https://github.com/user-attachments/assets/1716ff66-edb4-4b9b-8f50-bab7beb00029" />
+
+
+
+
+**All your movies**<img width="1920" height="1080" alt="Desktop Screenshot 2027 01 01 - 15 43 46 03" src="https://github.com/user-attachments/assets/bb34ce7e-2760-4bb6-b711-841930001ace" />
+
+
+
+
+**Recently added and your top 10**<img width="1920" height="1080" alt="Desktop Screenshot 2027 01 01 - 15 43 54 77" src="https://github.com/user-attachments/assets/f13d8103-8ee9-4edf-bfa9-7c57ed09937e" />
+
+
+
+
+**Collections and genres**<img width="1920" height="1080" alt="Desktop Screenshot 2027 01 01 - 15 44 03 52" src="https://github.com/user-attachments/assets/db40bee3-cbc0-4ecd-b2f0-b804ae27e3b9" />
+
+
+
+
+**A movie's page**<img width="1920" height="1080" alt="Desktop Screenshot 2027 01 01 - 15 44 44 24" src="https://github.com/user-attachments/assets/daef0abc-be68-4b8c-b2a8-3edbed692d1f" />
+
+
+
+
+**The player**<img width="1920" height="1080" alt="Desktop Screenshot 2027 01 01 - 15 45 01 14" src="https://github.com/user-attachments/assets/e562cce3-89f9-4f60-a5a3-3ceec3ead1d3" />
+
+
+
+**All your shows**<img width="1920" height="1080" alt="Desktop Screenshot 2027 01 01 - 15 45 57 06" src="https://github.com/user-attachments/assets/e9fc2929-c767-40c5-b99e-e3b82d9310a1" />
+
+
+
+
+**A show's page**<img width="1920" height="1080" alt="Desktop Screenshot 2027 01 01 - 15 46 18 57" src="https://github.com/user-attachments/assets/7bead76c-2e25-40be-a9b3-67747e440b48" />
+
+
+
+
+**Seasons and episodes**<img width="1920" height="1080" alt="Desktop Screenshot 2027 01 01 - 15 46 27 33" src="https://github.com/user-attachments/assets/444ef3e3-1aeb-4891-8ab0-b706fe0d1aaa" />
+
+
+
+
+**Switching episodes in the player**<img width="1920" height="1080" alt="Desktop Screenshot 2027 01 01 - 15 46 59 34" src="https://github.com/user-attachments/assets/d0552891-470c-415c-aefd-25cee2d279c6" />
+
+
 
 ## Download
 
