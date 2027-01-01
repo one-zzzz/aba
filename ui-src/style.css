@@ -320,6 +320,7 @@ html{-webkit-user-select:none;user-select:none}input,textarea{-webkit-user-selec
 .tgo{min-width:172px;justify-content:center}
 .tls details{margin-top:8px}.tls summary{cursor:pointer;font-weight:600;width:max-content}.tls details p.to{margin-bottom:8px}
 .themes button>span:last-child{overflow-wrap:anywhere}
+.fds span{min-width:0;overflow-wrap:anywhere}.fds small{flex:none;color:var(--soft);font-weight:500;font-size:.92em}.fds .off{color:var(--accent)}.fds .mv svg{rotate:none}.fds>.seg{background:none;padding:4px 0 0;min-height:0;justify-content:flex-start}.fds .seg svg.i{margin:0 8px 0 0}
 .ver{margin:-6px 0 0;font-size:.72em;color:var(--soft)}
 #upd{position:fixed;inset:0;z-index:71;display:grid;place-items:center;overflow:auto;padding:70px 24px;background:radial-gradient(90vw 70vh at 50% 108%,color-mix(in srgb,var(--accent) 34%,transparent),transparent 70%),var(--base);animation:updin .26s var(--out) both}
 #upd.go{opacity:0;pointer-events:none;transition:opacity .18s}

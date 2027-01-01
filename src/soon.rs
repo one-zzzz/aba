@@ -57,7 +57,7 @@ pub fn update(app: &AppHandle, waiting: Vec<String>, asked: bool) {
     let old = all();
     let mut groups: BTreeMap<String, Vec<(String, media::Named)>> = BTreeMap::new();
     for p in waiting {
-        let n = media::parse(&p);
+        let n = scan::named(&p);
         let k = if n.episode.is_some() { format!("{}{}", media::norm(&n.title), n.year.unwrap_or(0)) } else { p.clone() };
         groups.entry(k).or_default().push((p, n));
     }
@@ -147,7 +147,7 @@ pub fn follow(app: &AppHandle) {
                 let _ = a.emit("dl", json!({"id": id, "dl": rows(&mine)}));
             }
             let wait = now() - last;
-            if Path::new(&root).is_dir() && (done && wait >= 45 || wait >= if still > 5 { 1800 } else { 240 }) {
+            if crate::roots::any(&st.store) && (done && wait >= 45 || wait >= if still > 5 { 1800 } else { 240 }) {
                 last = now();
                 scan::check(&a, false);
             }

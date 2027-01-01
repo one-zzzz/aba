@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-mod ai; mod art; mod marks; mod update; mod media; mod net; mod player; mod scan; mod store; mod subs; mod zip; mod letterboxd; mod copies; mod soon; mod remove; mod extras; mod small; mod about; mod away; mod open; mod tidy; mod free; mod moved;
+mod ai; mod art; mod marks; mod update; mod media; mod net; mod player; mod scan; mod store; mod subs; mod zip; mod letterboxd; mod copies; mod soon; mod remove; mod extras; mod small; mod about; mod away; mod open; mod tidy; mod free; mod moved; mod roots;
 use serde_json::{json, Value}; use std::path::PathBuf; use tauri::{http::Response, AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 pub struct App { pub store: store::Store, pub art: PathBuf, pub player: player::Player }
 type St<'a> = State<'a, App>;
@@ -7,13 +7,12 @@ type St<'a> = State<'a, App>;
 /// Beside the program when a file called portable.txt is there, otherwise the usual Windows place.
 fn data_dir() -> PathBuf { if let Some(d) = std::env::var_os("ABA_DATA") { return d.into() } let e = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default(); if e.join("portable.txt").exists() { e.join("data") } else { static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new(); DIR.get_or_init(|| moved::folder(&PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()))).clone() } }
 
-#[tauri::command(async)] fn boot(s: St) -> Value { let (f, w) = (s.store.files(), s.store.watch()); let kv = s.store.kv_all(); json!({"titles": s.store.titles().iter().filter(|t| t["id"].is_string()).map(|t| scan::full(t, &f, &w)).collect::<Vec<_>>(), "kv": kv.iter().filter(|(k, _)| k.starts_with("ag3.")).collect::<std::collections::HashMap<_, _>>(), "folder": kv.get("folder"), "gemini": kv.get("gemini").is_some_and(|k| !k.is_empty()), "gemini_end": kv.get("gemini").map(|k| key_end(k)), "look": scan::look(&s.store), "version": env!("CARGO_PKG_VERSION"), "vlc": player::folder().is_some(), "test": std::env::var_os("ABA_TEST").is_some()}) }
+#[tauri::command(async)] fn boot(s: St) -> Value { let (f, w) = (s.store.files(), s.store.watch()); let kv = s.store.kv_all(); json!({"titles": s.store.titles().iter().filter(|t| t["id"].is_string()).map(|t| scan::full(t, &f, &w)).collect::<Vec<_>>(), "kv": kv.iter().filter(|(k, _)| k.starts_with("ag3.")).collect::<std::collections::HashMap<_, _>>(), "folder": roots::all(&s.store).first(), "folders": roots::all(&s.store), "gemini": kv.get("gemini").is_some_and(|k| !k.is_empty()), "gemini_end": kv.get("gemini").map(|k| key_end(k)), "look": scan::look(&s.store), "version": env!("CARGO_PKG_VERSION"), "vlc": player::folder().is_some(), "test": std::env::var_os("ABA_TEST").is_some()}) }
 #[tauri::command(async)] fn kv_set(s: St, k: String, v: String) { if k.starts_with("ag3.") { s.store.kv_set(&k, &v); if k == "ag3.set" { read_off(&s.store) } } }
 fn read_off(s: &store::Store) { net::OFF.store(s.setting("net") == json!("off"), std::sync::atomic::Ordering::SeqCst) }
 #[tauri::command(async)] fn title(s: St, id: String) -> Option<Value> { scan::one(&s.store, &id) }
 #[tauri::command(async)] fn look(s: St) -> Vec<Value> { scan::look(&s.store) }
 #[tauri::command(async)] fn check(app: AppHandle, asked: bool) { scan::check(&app, asked) }
-#[tauri::command(async)] fn pick_folder(app: AppHandle) -> Option<String> { let p = rfd::FileDialog::new().set_title("Choose your movie folder").pick_folder()?; let p = p.to_string_lossy().into_owned(); app.state::<App>().store.kv_set("folder", &p); scan::check(&app, true); Some(p) }
 #[tauri::command(async)] fn identify(app: AppHandle, path: String, id: String) -> Result<Value, String> { let st = app.state::<App>(); let mut f = st.store.file(&path).ok_or("That file is gone")?; if id == "skip" { f.state = "skip".into(); f.id = None; st.store.put_file(&f); return Ok(Value::Null) } let kind = if f.episode.is_some() { "show" } else { "movie" }; let m = net::meta(kind, &id).map_err(|e| if e.starts_with("The internet") { e } else { "No answer. Check the internet, then try again".to_string() })?; let (old, year, prev) = (f.title.clone(), f.year, f.id.clone()); let all: Vec<_> = st.store.files().into_iter().filter(|x| x.path == path || kind == "movie" && x.episode.is_none() && prev.is_some() && x.id == prev && media::norm(&x.title) == media::norm(&old) && (x.year == year || x.year.is_none() || year.is_none()) || kind == "show" && !old.is_empty() && media::norm(&x.title) == media::norm(&old) && (x.year == year || x.year.is_none() || year.is_none()) && x.state != "skip" && (x.id.is_none() || x.id == prev)).collect(); for mut x in all { let was = x.clone(); scan::attach(&app, &mut x, kind, &m); subs::retag(&was, &x) } if let Some(t) = prev.filter(|p| *p != id).and_then(|p| scan::one(&st.store, &p)) { use tauri::Emitter; let _ = app.emit("title", t); } scan::one(&st.store, &id).ok_or("not found".into()) }
 #[tauri::command(async)] fn ai_route(app: AppHandle) -> &'static str { ai::route(&app) }
 #[tauri::command(async)] fn ai_ask(app: AppHandle, path: String) { ai::ask(app, path) }
@@ -43,7 +42,7 @@ fn key_end(k: &str) -> String { let n = k.chars().count(); if n < 20 { String::n
 #[tauri::command(async)] fn tidy_plan(app: AppHandle) -> Result<Value, String> { tidy::plan(&app) }
 #[tauri::command(async)] fn tidy_go(app: AppHandle, ids: Vec<String>) -> Result<Value, String> { tidy::go(&app, &ids) }
 #[tauri::command(async)] fn tidy_undo(app: AppHandle) -> Result<Value, String> { tidy::undo(&app) }
-#[tauri::command(async)] fn disk_space(s: St) -> Option<Value> { open::disk(&s.store.kv("folder").unwrap_or_default()) }
+#[tauri::command(async)] fn disk_space(s: St) -> Option<Value> { roots::space(&s.store) }
 #[tauri::command(async)] fn discord(id: String, what: Value) -> Result<(), String> { open::discord(&id, &what) }
 #[tauri::command(async)] fn open_with(on: bool) -> Result<(), String> { if std::env::var_os("ABA_TEST").is_some() { return Ok(()) } open::register(on) }
 #[tauri::command(async)] fn first_file(app: AppHandle) -> Option<String> { let p = open::FIRST.lock().unwrap_or_else(|e| e.into_inner()).take()?; Some(open::inside(&app, &p)) }
@@ -123,7 +122,7 @@ fn main() {
     update::settle();
     *open::FIRST.lock().unwrap() = open::wanted(&std::env::args().collect::<Vec<_>>());
     let dir = data_dir(); let _ = std::fs::create_dir_all(dir.join("art").join("live")); let store = match store::Store::open(&moved::file(&dir)) { Ok(s) => s, Err(e) => { rfd::MessageDialog::new().set_title("ABA").set_level(rfd::MessageLevel::Error).set_description(format!("ABA can't open its own data in\n{}\n\n{e}\n\nYour movies are not affected.", dir.display())).show(); return } }; if store.kv("folder").is_none() { if let Ok(f) = std::env::var("ABA_FOLDER") { store.kv_set("folder", &f) } }
-    moved::links(); read_off(&store); if let Some(w) = store.kv("wiki_after").and_then(|v| v.parse().ok()) { net::WIKI_AFTER.store(w, std::sync::atomic::Ordering::SeqCst) } let web = dir.join("webview"); let art = dir.join("art");
+    moved::links(); roots::load(&store); read_off(&store); if let Some(w) = store.kv("wiki_after").and_then(|v| v.parse().ok()) { net::WIKI_AFTER.store(w, std::sync::atomic::Ordering::SeqCst) } let web = dir.join("webview"); let art = dir.join("art");
     // a test copy may run beside the real one, away from the screen
     let test = std::env::var_os("ABA_TEST").is_some(); let side = std::env::var_os("ABA_SIDE").is_some(); let mut b = tauri::Builder::default(); if !test && !side { /* ABA_SIDE: a second copy beside the open one, for comparing versions */ b = b.plugin(tauri_plugin_single_instance::init(|a, args, _| { open::send(a, &args); if let Some(w) = a.get_webview_window("main") { let _ = w.unminimize(); let _ = w.set_focus(); } })) }
     b
@@ -156,6 +155,6 @@ fn main() {
                 _ => {}
             }
         })
-        .invoke_handler(tauri::generate_handler![update::update_check, update::update_now, songs, free::free_get, free::free_stop, free::region, boot, kv_set, title, look, check, pick_folder, identify, ai_route, ai_ask, ai_stop, ai_key, ai_getkey, open_link, from_tmdb, save_file, play, play_cmd, play_stop, in_vlc, sub_file, forget, marks_of, reveal, about_file, tidy_plan, tidy_go, tidy_undo, disk_space, discord, open_with, first_file, bg_save, bg_drop, dark_screens, theme_play, theme_stop, locate, remove_files, small, hidden, unhide, places, set_places, forget_all, subs_of, sub_text, sub_drop, sub_online, copy_text, lb_feed, lb_data, lb_file, lb_send, set_icon, shown, thumb, copies, copy_take])
+        .invoke_handler(tauri::generate_handler![update::update_check, update::update_now, songs, free::free_get, free::free_stop, free::region, boot, kv_set, title, look, check, roots::pick_folder, roots::folders, roots::folder_add, roots::folder_drop, identify, ai_route, ai_ask, ai_stop, ai_key, ai_getkey, open_link, from_tmdb, save_file, play, play_cmd, play_stop, in_vlc, sub_file, forget, marks_of, reveal, about_file, tidy_plan, tidy_go, tidy_undo, disk_space, discord, open_with, first_file, bg_save, bg_drop, dark_screens, theme_play, theme_stop, locate, remove_files, small, hidden, unhide, places, set_places, forget_all, subs_of, sub_text, sub_drop, sub_online, copy_text, lb_feed, lb_data, lb_file, lb_send, set_icon, shown, thumb, copies, copy_take])
         .run(tauri::generate_context!()).expect("ABA could not start");
 }

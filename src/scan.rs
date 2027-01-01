@@ -1,6 +1,6 @@
 //! One look at the movie folder: what is new, what is gone, and what each new file is.
 use serde_json::{json, Value}; use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicUsize, Ordering}, Mutex}, time::Duration}; use tauri::{AppHandle, Emitter, Manager};
-use crate::{art, media, net::{self, Found}, store::{now, FileRow, Store}, App};
+use crate::{art, media, net::{self, Found}, roots, store::{now, FileRow, Store}, App};
 
 /// Titles (as `media::norm` writes them, with the year), files and folders that are never shown. Empty: everything is.
 const SKIP_TITLES: &[(&str, i32)] = &[]; const SKIP_FILES: &[&str] = &[]; const SKIP_FOLDERS: &[&str] = &[];
@@ -17,16 +17,16 @@ fn busy(p: &Path) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.modified().is_ok_and(|t| t.elapsed().is_ok_and(|d| d < Duration::from_secs(21_600))))
 }
 fn extra(low: &str) -> bool { let n = low.rsplit_once('.').map_or(low, |x| x.0); matches!(n, "trailer" | "sample") || n.strip_suffix("trailer").is_some_and(|n| n.ends_with(['-', '.', '_', ' '])) || ["-featurette", "-behindthescenes", "-deleted", "-deletedscene", "-interview", "-sample"].iter().any(|x| n.ends_with(x)) }
-fn walk(root: &Path, dir: &Path, depth: u8, x: bool, out: &mut Vec<(String, i64, bool)>, more: &mut Vec<(String, i64, bool)>) {
+fn walk(root: &Path, dir: &Path, depth: u8, x: bool, not: &[String], out: &mut Vec<(String, i64, bool)>, more: &mut Vec<(String, i64, bool)>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().into_owned(); let low = name.to_lowercase(); let Ok(t) = e.file_type() else { continue };
-        if t.is_dir() { if depth < 5 && !matches!(low.as_str(), "$recycle.bin" | "system volume information") && !SKIP_FOLDERS.contains(&low.as_str()) && !(depth > 0 && matches!(low.as_str(), "sample" | "samples")) { walk(root, &e.path(), depth + 1, x || depth > 0 && EXTRAS.contains(&low.as_str()), out, more) } continue }
+        if t.is_dir() { if depth < 5 && !matches!(low.as_str(), "$recycle.bin" | "system volume information") && !SKIP_FOLDERS.contains(&low.as_str()) && !(depth > 0 && matches!(low.as_str(), "sample" | "samples")) && (not.is_empty() || !not.contains(&e.path().to_string_lossy().to_lowercase())) { walk(root, &e.path(), depth + 1, x || depth > 0 && EXTRAS.contains(&low.as_str()), not, out, more) } continue }
         let ext = low.rsplit('.').next().unwrap_or(""); if !media::VIDEO.contains(&ext) || SKIP_FILES.contains(&low.as_str()) { continue }
         let Ok(m) = e.metadata() else { continue }; if sample(&low) && m.len() < 120 << 20 { continue } let x = x || depth > 0 && extra(&low); if x && sample(&low) { continue } let small = m.len() < 5 << 20; if small && m.len() > 0 && !media::sparse(&m) { continue }
         if m.len() == 0 && m.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d > Duration::from_secs(172_800)) && !UNFINISHED.iter().any(|x| e.path().with_file_name(format!("{name}.{x}")).exists()) { continue }
         let fresh = small || m.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d < Duration::from_secs(60)) || UNFINISHED.iter().map(|x| e.path().with_file_name(format!("{name}.{x}"))).any(|p| p.exists() && (busy(&p) || busy(&e.path())));
-        let rel = e.path().strip_prefix(root).map(|p| p.to_string_lossy().into_owned()).unwrap_or(name); if x { if !small { more.push((rel, m.len() as i64, fresh)) } continue } let n = media::parse(&rel); if skipped(&n.title, n.year) { continue } out.push((rel, m.len() as i64, fresh));
+        let rel = e.path().strip_prefix(root).map(|p| p.to_string_lossy().into_owned()).unwrap_or(name); if x { if !small { more.push((rel, m.len() as i64, fresh)) } continue } let n = named(&rel); if skipped(&n.title, n.year) { continue } out.push((rel, m.len() as i64, fresh));
     }
 }
 /// Where VLC itself says each file was stopped.
@@ -37,7 +37,7 @@ pub fn vlc_positions() -> Vec<(String, f64)> {
     l.into_iter().zip(t).filter_map(|(p, t)| Some((match p.strip_prefix("file:///") { Some(x) => x.replace('/', "\\"), None => format!("\\\\{}", p.strip_prefix("file://")?.replace('/', "\\")) }, t / 1000.))).collect()
 }
 pub fn pct(s: &str) -> String { let b = s.as_bytes(); let mut o = vec![]; let mut i = 0; while i < b.len() { if b[i] == b'%' && i + 2 < b.len() { if let Ok(x) = u8::from_str_radix(&s[i + 1..i + 3], 16) { o.push(x); i += 3; continue } } o.push(b[i]); i += 1 } String::from_utf8_lossy(&o).into_owned() }
-fn vlc_import(s: &Store, root: &Path) { let w = s.watch(); for (p, t) in vlc_positions() { let Some(r) = Path::new(&p).strip_prefix(root).ok().map(|x| x.to_string_lossy().into_owned()).or_else(|| p.to_lowercase().strip_prefix(&format!("{}\\", root.to_string_lossy().to_lowercase())).map(|x| p[p.len() - x.len()..].to_string())) else { continue }; if t > 30. && !w.contains_key(&r) { if let Some(f) = s.file(&r) { s.set_watch(&r, t, f.secs) } } } }
+fn vlc_import(s: &Store) { let w = s.watch(); for (p, t) in vlc_positions() { let Some(r) = roots::key(s, &p) else { continue }; if t > 30. && !w.contains_key(&r) { if let Some(f) = s.file(&r) { s.set_watch(&r, t, f.secs) } } } }
 
 /// A title as the screens want it: its details, its files, and where you stopped.
 pub fn full(t: &Value, files: &[FileRow], w: &HashMap<String, (f64, f64, i64)>) -> Value {
@@ -48,6 +48,7 @@ pub fn full(t: &Value, files: &[FileRow], w: &HashMap<String, (f64, f64, i64)>) 
     else { let mut v: Vec<Value> = mine.iter().map(|x| f(x)).collect(); v.sort_by_key(|x| match x["q"].as_str() { Some("4K") => 0, Some("HD") => 1, _ => 2 }); let l0 = v[0]["len"].as_f64().unwrap_or(0.); if l0 > 0. { o["m"] = json!(((l0 / 60.).round() as i64).max(1)) } o["files"] = json!(v) } o
 }
 fn roll(o: &mut Value, all: &[Value]) { o["total"] = json!(all.iter().filter(|e| e["s"] != 0).count()); o["known"] = json!(all.iter().map(|e| json!([e["s"], e["e"], e["t"], e["a"]])).collect::<Vec<_>>()) }
+pub fn named(rel: &str) -> media::Named { let r = roots::inner(rel); let mut n = media::parse(r); if n.episode.is_some() && n.title.is_empty() { if let Some(m) = roots::name(rel).map(|d| media::parse(&format!("{d}\\{r}"))).filter(|m| !m.title.is_empty()) { n = m } } n }
 pub fn one(s: &Store, id: &str) -> Option<Value> { Some(full(&s.title(id)?, &s.files(), &s.watch())) }
 /// Files nobody could name for certain.
 pub fn look(s: &Store) -> Vec<Value> { s.files().into_iter().filter(|f| f.state == "look" || f.state == "new").map(|f| json!({"w": (f.state == "new") as u8, "p": f.path, "t": f.title, "y": f.year, "s": f.season, "e": f.episode, "min": (f.secs / 60.).round(), "g": f.guesses})).collect() }
@@ -121,7 +122,7 @@ fn left_key(id: &str, f: &FileRow) -> String { format!("left:{id}:{}:{}", f.seas
 fn hand_over(s: &Store, f: &FileRow, w: (f64, f64, i64)) { if s.watch().get(&f.path).is_none_or(|x| x.0 <= 0.) { s.set_watch_at(&f.path, (if f.secs > 0. { w.0.min(f.secs) } else { w.0 }, if f.secs > 0. { f.secs } else { w.1 }, w.2)) } }
 /// The row of a file that has a new name now.
 fn renamed(s: &Store, f: &mut FileRow, new: &str, moved: &mut HashSet<String>) {
-    let old = std::mem::replace(&mut f.path, new.into()); let (a, b) = (media::parse(&old), media::parse(new));
+    let old = std::mem::replace(&mut f.path, new.into()); let (a, b) = (named(&old), named(new));
     if (&a.title, a.year, a.season, a.episode, &a.ep_title) != (&b.title, b.year, b.season, b.episode, &b.ep_title) {
         // renamed to correct it: the new name is clearly another title
         let t = f.id.as_ref().and_then(|i| s.title(i)); let (t, y) = (t.as_ref().and_then(|t| t["t"].as_str()).unwrap_or("").to_string(), t.as_ref().and_then(|t| t["y"].as_i64()).unwrap_or(0));
@@ -137,9 +138,44 @@ static BUSY: AtomicBool = AtomicBool::new(false); static AGAIN: AtomicBool = Ato
 /// `asked`: the person pressed the button, so files that failed before get another try.
 pub fn check(app: &AppHandle, asked: bool) { if BUSY.swap(true, Ordering::SeqCst) { if asked { AGAIN.store(true, Ordering::SeqCst) } return } let a = app.clone(); std::thread::spawn(move || { let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { redo_art(&a, "2"); redo_some(&a, "1"); retone(&a); picked(&a); let r = run(&a, asked); if let Some(w) = WAIT.lock().unwrap_or_else(|e| e.into_inner()).take() { crate::soon::update(&a, w, asked); if let Some(m) = MORE.lock().unwrap_or_else(|e| e.into_inner()).take() { crate::extras::update(&a, m) } } r })); BUSY.store(false, Ordering::SeqCst); let st = a.state::<App>(); let _ = a.emit("scan", json!({"on": false, "msg": match r { Ok(Ok(m)) => m, Ok(Err(e)) => e, Err(_) => "The check stopped early".into() }, "look": look(&st.store)})); if AGAIN.swap(false, Ordering::SeqCst) { check(&a, true) } else { fresh_shows(&a); crate::marks::soon(&a) } }); }
 fn run(app: &AppHandle, asked: bool) -> Result<String, String> {
-    let st = app.state::<App>(); let s = &st.store; let root = PathBuf::from(s.kv("folder").unwrap_or_default()); if root.as_os_str().is_empty() { return Err(String::new()) } let say = |m: &str, d: usize, n: usize| { let _ = app.emit("scan", json!({"on": true, "msg": m, "done": d, "all": n})); };
-    if !root.is_dir() { return Err("The movie folder isn't there right now. Nothing was removed.".into()) }
-    let (mut disk, mut more) = (vec![], vec![]); walk(&root, &root, 0, false, &mut disk, &mut more); *MORE.lock().unwrap_or_else(|e| e.into_inner()) = Some(more); let mut known: HashMap<String, FileRow> = s.files().into_iter().filter(|f| f.state != crate::extras::STATE).map(|f| (f.path.clone(), f)).collect(); let mut moved = HashSet::new();
+    let mut off = vec![];
+    let r = turn(app, asked, &mut off);
+    if !asked || off.is_empty() {
+        return r;
+    }
+    let one = off.len() == 1;
+    r.map(|m| format!("{m}. {} {} there right now, so nothing in {} changed", off.join(" and "), if one { "isn't" } else { "aren't" }, if one { "it" } else { "them" }))
+}
+type Seen = Vec<(String, i64, bool)>;
+fn visit(s: &Store, all: &[String], off: &mut Vec<String>) -> (Seen, Seen) {
+    let found: Vec<Option<(Seen, Seen)>> = std::thread::scope(|t| {
+        let h: Vec<_> = all.iter().map(|r| t.spawn(move || {
+            let p = Path::new(r);
+            std::fs::read_dir(p).ok()?;
+            let not: Vec<String> = all.iter().filter(|x| *x != r).map(|x| x.trim_end_matches('\\').to_lowercase()).collect();
+            let (mut a, mut b) = (vec![], vec![]);
+            walk(p, p, 0, false, &not, &mut a, &mut b);
+            Some((a, b))
+        })).collect();
+        h.into_iter().map(|h| h.join().ok().flatten()).collect()
+    });
+    let (mut disk, mut more) = (vec![], vec![]);
+    for (r, f) in all.iter().zip(found) {
+        let Some((a, b)) = f else {
+            more.extend(s.files().into_iter().filter(|f| f.state == crate::extras::STATE && roots::of(s, &f.path).as_ref() == Some(r)).map(|f| (f.path, f.size, false)));
+            off.push(r.clone());
+            continue;
+        };
+        let key = |x: (String, i64, bool)| (roots::key_in(s, r, &x.0), x.1, x.2);
+        disk.extend(a.into_iter().map(key));
+        more.extend(b.into_iter().map(key));
+    }
+    (disk, more)
+}
+fn turn(app: &AppHandle, asked: bool, off: &mut Vec<String>) -> Result<String, String> {
+    let st = app.state::<App>(); let s = &st.store; let root = PathBuf::from(s.kv("folder").unwrap_or_default()); let all = roots::all(s); if all.is_empty() { return Err(String::new()) } let say = |m: &str, d: usize, n: usize| { let _ = app.emit("scan", json!({"on": true, "msg": m, "done": d, "all": n})); };
+    let (mut disk, more) = visit(s, &all, off); if off.len() == all.len() { return Err(if all.len() == 1 { "The movie folder isn't there right now. Nothing was removed." } else { "None of your folders are there right now. Nothing was removed." }.into()) } let away = |p: &str| roots::of(s, p).is_some_and(|r| off.contains(&r));
+    *MORE.lock().unwrap_or_else(|e| e.into_inner()) = Some(more); let mut known: HashMap<String, FileRow> = s.files().into_iter().filter(|f| f.state != crate::extras::STATE && !away(&f.path)).map(|f| (f.path.clone(), f)).collect(); let mut moved = HashSet::new();
     for d in disk.iter().filter(|d| d.2) { if known.get(&d.0).is_some_and(|k| k.size != d.1) { if let Some(k) = known.remove(&d.0) { remember(s, &k); s.drop_file(&k.path); if let Some(i) = k.id { moved.insert(i); } } } }
     // names that were passed on ("E06" is "E07" now, and "E04" is "E06"): each file is known by its size and takes everything with it
     { let size: HashMap<String, i64> = disk.iter().map(|d| (d.0.clone(), d.1)).collect(); let free = |f: &FileRow| size.get(&f.path) != Some(&f.size);
@@ -148,18 +184,18 @@ fn run(app: &AppHandle, asked: bool) -> Result<String, String> {
       for (_, _, new, _) in &rows { if let Some(k) = known.remove(new) { remember(s, &k); s.drop_file(&k.path); if let Some(i) = k.id { moved.insert(i); } } }
       for (i, old, new, mut f) in rows { s.move_file(&format!("?{i}"), &new); let _ = app.emit("moved", (&old, &new)); renamed(s, &mut f, &new, &mut moved); known.insert(new, f); } }
     { let on: HashSet<&String> = disk.iter().map(|d| &d.0).collect(); for d in &disk { if known.contains_key(&d.0) { continue } let m: Vec<String> = known.values().filter(|f| f.size == d.1 && !on.contains(&f.path)).map(|f| f.path.clone()).collect(); let near = |x: &str| { let (a, b) = (Path::new(x), Path::new(&d.0)); (a.components().rev().zip(b.components().rev()).take_while(|(a, b)| a == b).count(), a.components().count() == b.components().count()) }; let top = m.iter().map(|x| near(x)).max().unwrap_or_default(); let m: Vec<String> = if m.len() > 1 { m.into_iter().filter(|x| top.0 > 0 && near(x) == top).collect() } else { m }; if let [old] = m.as_slice() { s.move_file(old, &d.0); let _ = app.emit("moved", (old, &d.0)); let mut f = known.remove(old).unwrap(); renamed(s, &mut f, &d.0, &mut moved); known.insert(d.0.clone(), f); } } }
-    if disk.is_empty() && !known.is_empty() { return Err("The movie folder looks empty, so nothing was removed.".into()) }
+    if disk.is_empty() && known.keys().any(|p| roots::of(s, p).is_some()) { return Err("The movie folder looks empty, so nothing was removed.".into()) }
     // files that are still being filled in by a download program do not belong in the library yet
     let all = s.kv("whole").as_deref() != Some("1"); let mut gone: HashSet<String> = HashSet::new();
     { let look_at: Vec<usize> = (0..disk.len()).filter(|&i| !disk[i].2 && (all || known.get(&disk[i].0).is_none_or(|k| k.size != disk[i].1))).collect(); let bad = Mutex::new(vec![]); pool(&look_at, 4, |&i| if !media::whole(&root.join(&disk[i].0)) { bad.lock().unwrap().push(i) }); for i in bad.into_inner().unwrap() { disk[i].2 = true; if let Some(k) = known.remove(&disk[i].0) { remember(s, &k); s.drop_file(&k.path); if let Some(id) = k.id { gone.insert(id); } } } s.kv_set("whole", "1") }
     let wait: Vec<String> = disk.iter().filter(|d| d.2 && !known.contains_key(&d.0)).map(|d| d.0.clone()).collect(); let copying = if asked { wait.len() } else { 0 }; *WAIT.lock().unwrap_or_else(|e| e.into_inner()) = Some(wait); let here: HashSet<&String> = disk.iter().map(|d| &d.0).collect(); let lost = known.keys().filter(|p| !here.contains(p)).count(); for f in known.values().filter(|f| !here.contains(&f.path)) { remember(s, f); s.drop_file(&f.path); if let Some(i) = &f.id { gone.insert(i.clone()); } }
     gone.extend(moved); if !gone.is_empty() { let fs = s.files(); let w = s.watch(); for i in &gone { if let Some(t) = s.title(i) { let _ = app.emit("title", full(&t, &fs, &w)); } } }
     let fresh: Vec<&(String, i64, bool)> = disk.iter().filter(|d| !d.2 && known.get(&d.0).is_none_or(|k| k.size != d.1)).collect(); let done = AtomicUsize::new(0); let n = fresh.len();
-    pool(&fresh, 4, |d| { let p = media::probe(&root.join(&d.0)); let x = media::parse(&d.0);
+    pool(&fresh, 4, |d| { let p = media::probe(&root.join(&d.0)); let x = named(&d.0);
         let mut f = known.get(&d.0).cloned().unwrap_or_else(|| { /* it was here before: hidden stays hidden, and the same title is used again */ let mut f = FileRow::default(); let k = format!("was:{}", d.0); if let Some(v) = s.kv(&k).and_then(|v| serde_json::from_str::<Value>(&v).ok()).filter(|v| v["size"] == d.1) { f.id = v["id"].as_str().filter(|i| s.title(i).is_some()).map(String::from); f.state = match v["state"].as_str() { Some("skip") => "skip".into(), Some("ok") if f.id.is_some() => "ok".into(), _ => String::new() }; s.kv_set(&k, "null") } f }); let same = f.id.is_some(); s.drop_marks(&d.0); f.path = d.0.clone(); f.size = d.1; f.secs = p.secs; if p.secs > 0. && s.watch().get(&d.0).is_some_and(|w| w.0 >= p.secs) { s.set_watch(&d.0, 0., p.secs) } f.title = x.title; f.year = x.year; f.season = x.season; f.episode = x.episode; f.ep_title = x.ep_title; f.hdr = x.hdr; f.q = match p.width { 3000.. => "4K".into(), 1100..=2999 => "HD".into(), 1..=1099 => "SD".into(), _ => x.quality }; if !same && f.state != "skip" { f.state = "new".into(); f.tries = 0 } s.put_file(&f); if let Some(x) = f.id.as_ref().and_then(|i| one(s, i)) { let _ = app.emit("title", x); }
         let i = done.fetch_add(1, Ordering::Relaxed) + 1; if i % 10 == 0 || i == n { say("Reading new files", i, n) } });
-    vlc_import(s, &root);
-    let mut todo: Vec<FileRow> = s.files().into_iter().filter(|f| f.id.is_none() && (f.state == "new" || asked && f.state == "look") && (asked || f.tries < MAX_TRIES)).collect(); let key = root.to_string_lossy().into_owned(); let bulk = asked || s.kv("filled").as_deref() != Some(key.as_str());
+    vlc_import(s);
+    let mut todo: Vec<FileRow> = s.files().into_iter().filter(|f| f.id.is_none() && (f.state == "new" || asked && f.state == "look") && (asked || f.tries < MAX_TRIES)).collect(); let key = roots::stamp(s); let bulk = asked || s.kv("filled").as_deref() != Some(key.as_str());
     if !bulk { let mut t = HashSet::new(); todo.retain(|f| { let k = if f.episode.is_some() { media::norm(&f.title) } else { f.path.clone() }; t.contains(&k) || t.len() < PER_CHECK && t.insert(k) }) }
     // pictures that could not be fetched before get another chance
     let owned: HashSet<String> = s.files().into_iter().filter_map(|f| f.id).collect(); let bare: Vec<String> = s.titles().iter().filter(|t| t["art"]["poster"].is_null() || t["art"]["again"] == 1).filter_map(|t| t["id"].as_str().map(str::to_string)).filter(|i| owned.contains(i)).collect();
@@ -169,8 +205,8 @@ fn run(app: &AppHandle, asked: bool) -> Result<String, String> {
     // one lookup per show, however many episodes there are
     let mut shows: HashMap<String, Vec<FileRow>> = HashMap::new(); let mut jobs: Vec<Mutex<Vec<FileRow>>> = vec![]; for f in todo { if f.episode.is_some() { shows.entry(format!("{}{}", media::norm(&f.title), f.year.unwrap_or(0))).or_default().push(f) } else { jobs.push(Mutex::new(vec![f])) } } jobs.extend(shows.into_values().map(Mutex::new));
     let added: Mutex<Vec<(String, String, usize)>> = Mutex::new(vec![]); let (done, ok, total) = (AtomicUsize::new(0), AtomicUsize::new(0), jobs.len()); say("Finding names and pictures", 0, total);
-    pool(&jobs, 6, |j| { if s.kv("folder").as_deref() != Some(key.as_str()) { return } let mut v = j.lock().unwrap(); let kind = if v[0].episode.is_some() { "show" } else { "movie" }; let nm = |f: &FileRow| media::Named { title: f.title.clone(), year: f.year, season: f.season, episode: f.episode, ep_title: f.ep_title.clone(), ..Default::default() };
-        v.sort_by_key(|f| (f.season == Some(0) || f.episode == Some(0), f.season, f.episode)); /* a new episode joins the show its other episodes belong to, also when that was chosen by hand */ let kin = if kind == "show" { s.files().into_iter().find(|x| x.episode.is_some() && x.id.is_some() && media::norm(&x.title) == media::norm(&v[0].title) && (x.year == v[0].year || x.year.is_none() || v[0].year.is_none())).and_then(|x| x.id) } else { None }; let mut r = match kin { Some(i) => net::meta(kind, &i).map(Found::Sure), None => net::identify(&nm(&v[0]), v[0].secs) }; if let Ok(Found::Maybe(_)) = r { let own = media::parse(&v[0].path); if kind == "movie" && media::norm(&own.title) != media::norm(&v[0].title) { if let Ok(Found::Sure(m)) = net::identify(&own, v[0].secs) { r = Ok(Found::Sure(m)) } } }
+    pool(&jobs, 6, |j| { if roots::stamp(s) != key { return } let mut v = j.lock().unwrap(); let kind = if v[0].episode.is_some() { "show" } else { "movie" }; let nm = |f: &FileRow| media::Named { title: f.title.clone(), year: f.year, season: f.season, episode: f.episode, ep_title: f.ep_title.clone(), ..Default::default() };
+        v.sort_by_key(|f| (f.season == Some(0) || f.episode == Some(0), f.season, f.episode)); /* a new episode joins the show its other episodes belong to, also when that was chosen by hand */ let kin = if kind == "show" { s.files().into_iter().find(|x| x.episode.is_some() && x.id.is_some() && media::norm(&x.title) == media::norm(&v[0].title) && (x.year == v[0].year || x.year.is_none() || v[0].year.is_none())).and_then(|x| x.id) } else { None }; let mut r = match kin { Some(i) => net::meta(kind, &i).map(Found::Sure), None => net::identify(&nm(&v[0]), v[0].secs) }; if let Ok(Found::Maybe(_)) = r { let own = named(&v[0].path); if kind == "movie" && media::norm(&own.title) != media::norm(&v[0].title) { if let Ok(Found::Sure(m)) = net::identify(&own, v[0].secs) { r = Ok(Found::Sure(m)) } } }
         v.retain(|f| s.file(&f.path).is_some_and(|x| x.id.is_none() && x.state == f.state)); if v.is_empty() { say("Finding names and pictures", done.fetch_add(1, Ordering::Relaxed) + 1, total); return }
         match r {
             Ok(Found::Sure(m)) => { ok.fetch_add(1, Ordering::Relaxed); for f in v.iter_mut() { attach(app, f, kind, &m) } let n = v.len(); let t = m["name"].as_str().unwrap_or("").to_string(); added.lock().unwrap().push((m["id"].as_str().or(m["imdb_id"].as_str()).unwrap_or("").to_string(), t, if kind == "show" { n } else { 0 })) }
@@ -179,7 +215,7 @@ fn run(app: &AppHandle, asked: bool) -> Result<String, String> {
         } say("Finding names and pictures", done.fetch_add(1, Ordering::Relaxed) + 1, total) });
     // a second copy with an odd name joins the title it matches
     let has: HashSet<String> = s.files().into_iter().filter_map(|f| f.id).collect(); let nums = |x: &str| media::norm(x).chars().filter(|c| c.is_ascii_digit()).collect::<String>(); let own: Vec<Value> = s.titles().into_iter().filter(|t| t["k"] == "movie" && has.contains(t["id"].as_str().unwrap_or(""))).collect(); for mut f in s.files().into_iter().filter(|f| f.state == "look" && f.episode.is_none()) { if let Some(t) = own.iter().find(|t| media::alike(&f.title, t["t"].as_str().unwrap_or("")) > 0.9 && nums(&f.title) == nums(t["t"].as_str().unwrap_or("")) && f.year.is_none_or(|y| t["y"].as_i64().is_none_or(|x| (x - y as i64).abs() <= 1)) && t["m"].as_f64().is_some_and(|m| (m - f.secs / 60.).abs() < 12.)) { let i = t["id"].as_str().unwrap().to_string(); f.id = Some(i.clone()); f.state = "ok".into(); f.guesses = json!([]); s.put_file(&f); if let Some(x) = one(s, &i) { let _ = app.emit("title", x); } } }
-    if !s.files().iter().any(|f| f.state == "new") { s.kv_set("filled", &key) } vlc_import(s, &root); kin_soon(app); let l = s.files().iter().filter(|f| f.state == "look").count();
+    if !s.files().iter().any(|f| f.state == "new") { s.kv_set("filled", &key) } vlc_import(s); kin_soon(app); let l = s.files().iter().filter(|f| f.state == "look").count();
     let mut a: Vec<(String, String, usize)> = vec![]; /* files of one show with two kinds of names were looked up separately */ for x in added.into_inner().unwrap() { match a.iter_mut().find(|y| y.0 == x.0) { Some(y) => y.2 += x.2, None => a.push(x) } } let a: Vec<(String, String)> = a.into_iter().map(|(i, t, n)| (i, match n { 0 => t, 1 => format!("1 episode of {t}"), n => format!("{n} episodes of {t}") })).collect(); if let [(id, _)] = &a[..] { let _ = app.emit("added", id); }
     let left = s.files().iter().filter(|f| f.state == "new").count(); if left > 0 && !net::online() { return Ok(if net::off() { format!("{left} new. The internet is turned off in Settings, so {} can't be named yet", if left == 1 { "it" } else { "they" }) } else { format!("{left} new. Names and pictures will come when the internet is back.") }) }
     let mut m = match a.len() { 0 if lost > 0 => format!("{lost} {} no longer in the folder", if lost == 1 { "file is" } else { "files are" }), 0 => "Nothing new was added".to_string(), 1..=2 => format!("Added {}", a.iter().map(|x| x.1.as_str()).collect::<Vec<_>>().join(" and ")), n => format!("Added {n} titles") };

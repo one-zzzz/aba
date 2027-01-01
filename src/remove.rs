@@ -1,4 +1,4 @@
-use crate::{extras, media, scan, soon, store::{FileRow, Store}, App};
+use crate::{extras, media, roots, scan, soon, store::{FileRow, Store}, App};
 use serde_json::{json, Value};
 use std::{collections::HashSet, os::windows::{ffi::OsStrExt, fs::MetadataExt}, path::{Path, PathBuf}, sync::atomic::Ordering};
 use tauri::{AppHandle, Emitter, Manager};
@@ -16,8 +16,9 @@ pub fn locate(s: &Store, id: &str) -> Result<String, String> {
     v.extend(soon::all().into_iter().filter(|r| r.id == id).map(|r| root.join(r.path)));
     let first = v.iter().find(|p| p.exists()).cloned().ok_or("Its files aren't there. Is the drive connected?")?;
     let mut top = first.parent().map(PathBuf::from).unwrap_or_default();
-    while !v.iter().all(|p| p.starts_with(&top)) && top != root && top.pop() {}
-    let (arg, shown) = if v.len() == 1 || top == root { (format!("/select,\"{}\"", first.display()), first) } else { (format!("\"{}\"", top.display()), top) };
+    let all = roots::all(s);
+    while !v.iter().all(|p| p.starts_with(&top)) && !roots::edge(&all, &top) && top.pop() {}
+    let (arg, shown) = if v.len() == 1 || roots::edge(&all, &top) { (format!("/select,\"{}\"", first.display()), first) } else { (format!("\"{}\"", top.display()), top) };
     if std::env::var_os("ABA_TEST").is_none() {
         std::process::Command::new("explorer.exe").raw_arg(arg).spawn().map_err(|e| e.to_string())?;
     }
@@ -49,7 +50,7 @@ pub fn longer(dir: &Path, stem: &str) -> Vec<String> {
     std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| media::VIDEO.contains(&ext(p).as_str())).filter_map(|p| Some(p.file_stem()?.to_string_lossy().to_lowercase())).filter(|s| s.starts_with(&head)).map(|s| s + ".").collect()
 }
 
-fn plan(root: &Path, files: &[PathBuf]) -> Vec<PathBuf> {
+fn plan(all: &[String], files: &[PathBuf]) -> Vec<PathBuf> {
     let del: HashSet<PathBuf> = files.iter().cloned().collect();
     let mut out: Vec<PathBuf> = vec![];
     for f in files {
@@ -58,7 +59,8 @@ fn plan(root: &Path, files: &[PathBuf]) -> Vec<PathBuf> {
         }
         let mut best = None;
         let mut d = f.parent();
-        while let Some(x) = d.filter(|x| *x != root && x.starts_with(root)) {
+        let home = roots::home(all, f);
+        while let Some(x) = d.filter(|x| home.as_ref().is_some_and(|h| x.starts_with(h)) && !roots::edge(all, x)) {
             if !ours(x, &del, 0, false) {
                 break;
             }
@@ -118,7 +120,7 @@ pub fn files(app: &AppHandle, id: &str, paths: &[String], go: bool, since: Optio
     let st = app.state::<App>();
     let s = &st.store;
     let root = PathBuf::from(s.kv("folder").unwrap_or_default());
-    if root.as_os_str().is_empty() || !root.is_dir() {
+    if !roots::any(s) {
         return Err("The movie folder isn't there right now".into());
     }
     if st.player.on.load(Ordering::SeqCst) {
@@ -128,17 +130,23 @@ pub fn files(app: &AppHandle, id: &str, paths: &[String], go: bool, since: Optio
     if rows.is_empty() || rows.len() != paths.iter().collect::<HashSet<_>>().len() {
         return Err("Those files have changed. Check for new files, then try again".into());
     }
+    let all = roots::all(s);
+    let on: Vec<String> = all.iter().filter(|r| Path::new(r).is_dir()).cloned().collect();
+    let there = |p: &str| roots::of(s, p).is_some_and(|r| on.contains(&r));
+    if let Some(r) = rows.iter().filter(|f| !there(&f.path)).find_map(|f| roots::of(s, &f.path)) {
+        return Err(format!("{r} isn't there right now. Is the drive connected?"));
+    }
     let full: Vec<PathBuf> = rows.iter().map(|f| root.join(&f.path)).filter(|p| p.is_file()).collect();
     if since.is_some_and(|t| full.iter().any(|p| newer(p, t))) {
         return Err("It was downloaded again after you picked the day, so it stays".into());
     }
-    let go_away = plan(&root, &full);
-    let (all, size) = go_away.iter().map(|p| weigh(p)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+    let go_away = plan(&all, &full);
+    let (many, size) = go_away.iter().map(|p| weigh(p)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
     let gb = (size as f64 / 1e6).round() / 1e3;
     if !go {
-        return Ok(json!({"n": full.len(), "more": all.saturating_sub(full.len()), "folder": go_away.iter().any(|p| p.is_dir()), "gb": gb}));
+        return Ok(json!({"n": full.len(), "more": many.saturating_sub(full.len()), "folder": go_away.iter().any(|p| p.is_dir()), "gb": gb}));
     }
-    if std::env::var_os("ABA_TEST").is_some() && !root.starts_with(std::env::temp_dir()) {
+    if roots::testing_only(s) {
         return Err("A test copy only deletes made-up files".into());
     }
     let h = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize);
@@ -146,7 +154,7 @@ pub fn files(app: &AppHandle, id: &str, paths: &[String], go: bool, since: Optio
     let r = if full.is_empty() { Ok(()) } else { recycle(h, &go_away) };
     let mut n = 0;
     for f in s.files().iter().filter(|f| f.id.as_deref() == Some(id)) {
-        if !root.join(&f.path).exists() {
+        if there(&f.path) && !root.join(&f.path).exists() {
             if f.state != extras::STATE {
                 scan::remember(s, f);
             }
@@ -180,6 +188,7 @@ mod tests {
     #[test]
     fn plans_only_its_own() {
         let root = std::env::temp_dir().join(format!("aba-plan-{}", std::process::id()));
+        let all = [root.to_string_lossy().into_owned()];
         let mk = |p: &str| { let p = root.join(p); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(&p, "x").unwrap(); p };
         let a = mk(r"Alone (2001)\Alone.mkv");
         mk(r"Alone (2001)\Subs\2_English.srt");
@@ -192,20 +201,23 @@ mod tests {
         mk(r"Two\Heat.1995.1080p.mp4");
         mk(r"Two\Heat.1995.1080p.srt");
         let h = mk(r"Two\Heat.1995.en.srt");
-        assert_eq!(plan(&root, &[g.clone()]), [g, h]);
+        assert_eq!(plan(&all, &[g.clone()]), [g, h]);
         let d = mk(r"Mine\Film.mkv");
         mk(r"Mine\homework.docx");
         let e = mk("Loose.mkv");
         let f = mk("Loose.srt");
         let s1 = mk(r"Show\S01\S01E01.mkv");
         let s2 = mk(r"Show\S02\S02E01.mkv");
-        assert_eq!(plan(&root, &[a]), [root.join("Alone (2001)")]);
+        assert_eq!(plan(&all, &[a]), [root.join("Alone (2001)")]);
         assert_eq!(weigh(&root.join("Alone (2001)")), (3, 3));
-        assert_eq!(plan(&root, &[b]), [root.join(r"Shared\One.mkv"), c]);
-        assert_eq!(plan(&root, &[d.clone()]), [d]);
-        assert_eq!(plan(&root, &[e.clone()]), [e, f]);
-        assert_eq!(plan(&root, &[s1.clone()]), [root.join(r"Show\S01")]);
-        assert_eq!(plan(&root, &[s1, s2]), [root.join("Show")]);
+        assert_eq!(plan(&all, &[b]), [root.join(r"Shared\One.mkv"), c]);
+        assert_eq!(plan(&all, &[d.clone()]), [d]);
+        assert_eq!(plan(&all, &[e.clone()]), [e, f]);
+        assert_eq!(plan(&all, &[s1.clone()]), [root.join(r"Show\S01")]);
+        assert_eq!(plan(&all, &[s1.clone(), s2.clone()]), [root.join("Show")]);
+        let near = [all[0].clone(), root.join(r"Show\S02").to_string_lossy().into_owned()];
+        assert_eq!(plan(&near, &[s1, s2.clone()]), [root.join(r"Show\S01"), s2.clone()]);
+        assert_eq!(plan(&[], &[s2.clone()]), [s2]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

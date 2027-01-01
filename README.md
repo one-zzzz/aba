@@ -42,6 +42,7 @@ The file is not signed, so Windows may show a warning the first time. What chang
 ## What it does
 
 - **Finds the right title from messy file names**, using the name, the year and the real length of the video. When it isn't sure, it asks instead of guessing.
+- **As many folders as you like**, also on other drives. What is on a drive that isn't plugged in stays in your library.
 - **Plays with VLC inside its own window**: subtitles, audio tracks, speed, sleep timer, pictures on the timeline, an episode viewer, and volume up to 200%.
 - **Pops the video out** into a small window that stays on top while you do something else.
 - **Shows downloads as they come in**, with how far each one is, and never takes a half-finished file for a whole one.

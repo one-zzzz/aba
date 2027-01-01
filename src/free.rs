@@ -4,7 +4,7 @@ use std::{
     collections::HashMap,
     fs,
     io::{Read, Write},
-    path::{Path, PathBuf},
+    path::Path,
     sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex},
     time::{Duration, SystemTime},
 };
@@ -134,7 +134,7 @@ fn fetch(app: &AppHandle, id: &str, u: &str, size: u64, part: &Path, stop: &Atom
 
 #[tauri::command(async)]
 pub fn free_get(app: AppHandle, id: String, title: String, year: i32, mins: f64) -> Result<Value, String> {
-    let root = PathBuf::from(app.state::<App>().store.kv("folder").unwrap_or_default());
+    let root = crate::roots::for_movies(&app.state::<App>().store);
     if !root.is_dir() {
         return Err("Choose your movie folder first".into());
     }

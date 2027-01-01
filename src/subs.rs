@@ -251,9 +251,10 @@ fn full(app: &AppHandle, rel: &str) -> (PathBuf, PathBuf) { let root = PathBuf::
 /// "files": subtitle files. "tracks": every subtitle track inside an mkv in its own order, also the ones only VLC can show.
 pub fn list(app: &AppHandle, rel: &str) -> Value {
     let (p, root) = full(app, rel);
+    let home = crate::roots::of(&app.state::<App>().store, rel).map_or_else(|| root.clone(), PathBuf::from);
     let f = app.state::<App>().store.file(rel);
     let mut files: Vec<Value> = f.map(|f| kept(&f)).unwrap_or_default();
-    files.extend(beside(&p, &root).into_iter().map(|(f, n)| json!({"k": format!("f:{}", f.strip_prefix(&root).unwrap_or(&f).display()), "n": n})));
+    files.extend(beside(&p, &home).into_iter().map(|(f, n)| json!({"k": format!("f:{}", f.strip_prefix(&root).unwrap_or(&f).display()), "n": n})));
     // two files with the same name are told apart by number
     let count = |files: &mut Vec<Value>| { let was: Vec<Value> = files.iter().map(|x| x["n"].clone()).collect(); for i in 1..files.len() { let n = was[i].clone(); let same = was[..i].iter().filter(|x| **x == n).count(); if same > 0 { files[i]["n"] = json!(format!("{} {}", n.as_str().unwrap_or(""), same + 1)) } } }; count(&mut files);
     let mut tracks: Vec<Value> = Mkv::open(&p).map(|m| m.tracks.iter().map(|t| json!({"k": format!("m:{}", t.num), "n": t.name, "text": t.text()})).collect()).unwrap_or_default();

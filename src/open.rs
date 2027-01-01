@@ -12,13 +12,7 @@ pub fn wanted(args: &[String]) -> Option<String> {
 }
 
 pub fn inside(app: &AppHandle, p: &str) -> String {
-    let root = app.state::<App>().store.kv("folder").unwrap_or_default();
-    let full = Path::new(p);
-    if root.is_empty() {
-        return p.into();
-    }
-    let (a, b) = (p.to_lowercase(), format!("{}\\", root.trim_end_matches('\\').to_lowercase()));
-    if a.starts_with(&b) { full.to_string_lossy()[b.len()..].to_string() } else { p.into() }
+    crate::roots::key(&app.state::<App>().store, p).unwrap_or_else(|| p.into())
 }
 
 pub fn send(app: &AppHandle, args: &[String]) {

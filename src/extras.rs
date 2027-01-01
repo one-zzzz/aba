@@ -46,7 +46,7 @@ fn number(rel: &str, at: Option<(u32, u32)>) -> u32 {
 
 fn owner(rel: &str, own: &HashMap<String, String>) -> Option<String> {
     let mut d = Path::new(rel).parent()?;
-    while !d.as_os_str().is_empty() {
+    for _ in 0..Path::new(crate::roots::inner(rel)).components().count().saturating_sub(1) {
         let ids: HashSet<&String> = own.iter().filter(|(p, _)| Path::new(p).starts_with(d)).map(|x| x.1).collect();
         match ids.len() {
             0 => {}
