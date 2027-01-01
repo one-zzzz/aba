@@ -1,4 +1,4 @@
-//! Looks for a newer Afterglow on GitHub and puts it in place when you ask for it.
+//! Looks for a newer ABA on GitHub and puts it in place when you ask for it.
 use crate::net;
 use serde_json::{json, Value};
 use std::{
@@ -15,14 +15,14 @@ use windows_sys::Win32::{
     System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE},
 };
 
-const LATEST: &str = "https://api.github.com/repos/one-zzzz/afterglow/releases/latest";
-const FILES: &str = "https://github.com/one-zzzz/afterglow/releases/download/";
-const NAME: &str = "afterglow.exe";
+const LATEST: &str = "https://api.github.com/repos/one-zzzz/aba/releases/latest";
+const FILES: &str = "https://github.com/one-zzzz/aba/releases/download/";
+const NAME: &str = "ABA.exe";
 const FLAG: &str = "--after-update=";
 
 fn testing() -> Option<String> {
-    std::env::var_os("AFTERGLOW_TEST")?;
-    std::env::var("AFTERGLOW_UPDATE").ok()
+    std::env::var_os("ABA_TEST")?;
+    std::env::var("ABA_UPDATE").ok()
 }
 
 fn parts(v: &str) -> [u32; 3] {
@@ -69,7 +69,7 @@ fn fetch(app: &AppHandle, u: &Value) -> Result<Vec<u8>, String> {
     }
     let size = u["size"].as_u64().filter(|n| (1 << 20..300 << 20).contains(n)).ok_or("The download has no size")?;
     let sha = u["sha"].as_str().ok_or("GitHub gave no checksum for the download")?;
-    let web: ureq::Agent = ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(15))).timeout_global(Some(Duration::from_secs(1800))).user_agent("Afterglow").build().into();
+    let web: ureq::Agent = ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(15))).timeout_global(Some(Duration::from_secs(1800))).user_agent("ABA").build().into();
     let mut r = web.get(url).call().map_err(|e| e.to_string())?;
     let mut from = r.body_mut().as_reader();
     let (mut b, mut part, mut told) = (Vec::with_capacity(size as usize), vec![0u8; 1 << 16], 0);
@@ -97,7 +97,7 @@ fn fetch(app: &AppHandle, u: &Value) -> Result<Vec<u8>, String> {
 fn place(b: &[u8]) -> Result<PathBuf, String> {
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     let (new, old) = (me.with_extension("new"), me.with_extension("old"));
-    let no = |e: std::io::Error| format!("Afterglow can't write to its own folder: {e}");
+    let no = |e: std::io::Error| format!("ABA can't write to its own folder: {e}");
     fs::File::create(&new).and_then(|mut f| f.write_all(b).and_then(|_| f.sync_all())).map_err(no)?;
     let _ = fs::remove_file(&old);
     fs::rename(&me, &old).map_err(no)?;
@@ -144,7 +144,7 @@ mod tests {
     }
     #[test]
     fn answers() {
-        let a = json!({"tag_name": "v1.15.0", "body": "New:\n- **One** thing\n- Two\n", "assets": [{"name": "other.zip"}, {"name": "Afterglow.exe", "size": 5, "browser_download_url": "x", "digest": "sha256:ab"}]});
+        let a = json!({"tag_name": "v1.15.0", "body": "New:\n- **One** thing\n- Two\n", "assets": [{"name": "other.zip"}, {"name": "ABA.exe", "size": 5, "browser_download_url": "x", "digest": "sha256:ab"}]});
         let r = read(&a, "1.14.0").unwrap();
         assert_eq!((r["v"].as_str(), r["sha"].as_str(), r["notes"][0].as_str(), r["notes"][1].as_str()), (Some("1.15.0"), Some("ab"), Some("One thing"), Some("Two")));
         assert!(read(&a, "1.15.0").is_none() && read(&a, "1.16.0").is_none() && read(&json!({"message": "Not Found"}), "1.0.0").is_none());

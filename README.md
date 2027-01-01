@@ -1,8 +1,8 @@
-<p align="center"><img src="docs/icon.png" width="128" alt="Afterglow"></p>
+<p align="center"><img src="docs/icon.png" width="128" alt="ABA"></p>
 
-# Afterglow
+# ABA
 
-[![Tests](https://github.com/one-zzzz/afterglow/actions/workflows/tests.yml/badge.svg)](https://github.com/one-zzzz/afterglow/actions/workflows/tests.yml)
+[![Tests](https://github.com/one-zzzz/aba/actions/workflows/tests.yml/badge.svg)](https://github.com/one-zzzz/aba/actions/workflows/tests.yml)
 
 A Windows app for the movies and shows that are already on your PC. It turns a folder of video files into a library with posters, backgrounds, descriptions, collections, lists and a player.
 
@@ -12,9 +12,9 @@ There is no account, no server and no subscription. Names and pictures are fetch
 
 ## Download
 
-**[Download Afterglow for Windows](https://github.com/one-zzzz/afterglow/releases/latest/download/afterglow.exe)**, open it and choose your movie folder. There is nothing to install apart from [VLC](#what-you-need).
+**[Download ABA for Windows](https://github.com/one-zzzz/aba/releases/latest/download/ABA.exe)**, open it and choose your movie folder. There is nothing to install apart from [VLC](#what-you-need).
 
-The file is not signed, so Windows may show a warning the first time. What changed in each version is on the [releases page](https://github.com/one-zzzz/afterglow/releases).
+The file is not signed, so Windows may show a warning the first time. What changed in each version is on the [releases page](https://github.com/one-zzzz/aba/releases).
 
 ## Screenshots
 
@@ -55,7 +55,7 @@ The file is not signed, so Windows may show a warning the first time. What chang
 - **Darkens your other screens** in full screen, pauses when the PC is locked, and plays the theme song on the page of a show.
 - **Remembers where you stopped**, what you watched and which episode comes next.
 - **For titles you don't have**: where to watch them in your country, and a free download from the Internet Archive for films that are in the public domain.
-- **Discord status** (optional): what you watch, with its poster and the time.
+- **Discord status** (optional): what you watch and how many minutes are remaining.
 - **Lists**, with import and export as `.json`.
 - **Skips the theme song** when the times are known, from chapters in the file or from free databases.
 - **Subtitles** from files beside the video, from inside `.mkv` files, found online for free, or dropped on the player or on a title's page.
@@ -77,9 +77,9 @@ Install [Rust](https://rustup.rs/) with the Visual Studio C++ build tools, then 
 cargo build --release
 ```
 
-The program is `target\release\afterglow.exe`. Open it and choose your movie folder.
+The program is `target\release\aba.exe`. Open it and choose your movie folder.
 
-Everything it saves goes to your Windows user folder. To keep it beside the program instead, put an empty file called `portable.txt` next to `afterglow.exe`.
+Everything it saves goes to your Windows user folder. To keep it beside the program instead, put an empty file called `portable.txt` next to `aba.exe`.
 
 Run the tests with `cargo test`.
 
@@ -95,7 +95,7 @@ It is built with [Tauri](https://tauri.app/) and SQLite.
 
 ## Where the information comes from
 
-Titles and descriptions come from Cinemeta, collections from Wikidata, pictures from Metahub and TMDB, theme song times from TheIntroDB and IntroDB, and subtitles from OpenSubtitles. Afterglow isn't connected with or approved by any of them, or by VideoLAN, Letterboxd, Google or Anthropic. This product uses TMDB images but is not endorsed or certified by TMDB.
+Titles and descriptions come from Cinemeta, collections from Wikidata, pictures from Metahub and TMDB, theme song times from TheIntroDB and IntroDB, and subtitles from OpenSubtitles. ABA isn't connected with or approved by any of them, or by VideoLAN, Letterboxd, Google or Anthropic. This product uses TMDB images but is not endorsed or certified by TMDB.
 
 No movies, shows or posters are included. The ones in the screenshots belong to their owners.
 

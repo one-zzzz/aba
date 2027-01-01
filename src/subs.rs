@@ -271,7 +271,7 @@ pub fn text(app: &AppHandle, rel: &str, key: &str) -> Result<Vec<Cue>, String> {
     if v.is_empty() { Err("That subtitle file is empty".into()) } else { Ok(v) }
 }
 
-// ---------------------------------------------------------------- subtitles Afterglow keeps itself, away from the movie folder
+// ---------------------------------------------------------------- subtitles ABA keeps itself, away from the movie folder
 fn home() -> PathBuf { let d = crate::data_dir().join("subs"); let _ = std::fs::create_dir_all(&d); d }
 fn tag(f: &FileRow) -> String { let id: String = f.id.as_deref().unwrap_or("none").chars().filter(char::is_ascii_alphanumeric).collect(); format!("{id}.{}.{}.", f.season.unwrap_or(0), f.episode.unwrap_or(0)) }
 /// A file that got another title keeps the subtitles its owner added.
@@ -282,7 +282,7 @@ fn kept(f: &FileRow) -> Vec<Value> {
     v.sort_by_key(|x| x["n"].as_str().is_some_and(|n| n.ends_with(", online")));
     v
 }
-/// A subtitle file, or the zip a website gives, copied into Afterglow's own folder. Returns its key.
+/// A subtitle file, or the zip a website gives, copied into ABA's own folder. Returns its key.
 pub fn add(app: &AppHandle, rel: &str, name: &str, bytes: &[u8]) -> Result<String, String> {
     let f = app.state::<App>().store.file(rel).ok_or("That movie isn't there any more")?;
     let (name, bytes) = if name.to_lowercase().ends_with(".zip") {
@@ -306,7 +306,7 @@ pub fn add(app: &AppHandle, rel: &str, name: &str, bytes: &[u8]) -> Result<Strin
 /// Free subtitles from OpenSubtitles, through the open service Stremio runs. Only the title's public number is sent.
 pub fn online(app: &AppHandle, rel: &str, want: &str, skip: &[String]) -> Result<Value, String> {
     let f = app.state::<App>().store.file(rel).ok_or("That file isn't there any more")?;
-    let id = f.id.clone().filter(|i| i.starts_with("tt")).ok_or("Afterglow doesn't know this title yet")?;
+    let id = f.id.clone().filter(|i| i.starts_with("tt")).ok_or("ABA doesn't know this title yet")?;
     let u = match (f.season, f.episode) { (Some(s), Some(e)) => format!("series/{id}:{s}:{e}"), _ => format!("movie/{id}") };
     let v = net::get(&format!("https://opensubtitles-v3.strem.io/subtitles/{u}.json")).map_err(|_| "The subtitle service did not answer")?;
     let file = rel.to_lowercase();
@@ -338,8 +338,8 @@ pub fn online(app: &AppHandle, rel: &str, want: &str, skip: &[String]) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
-    /// Set AFTERGLOW_SUBS to a subtitle file to see its lines as they would be shown.
-    #[test] fn read_subs() { let Some(p) = std::env::var_os("AFTERGLOW_SUBS") else { return }; let p = Path::new(&p); println!("name: {:?}", file_name(&p.file_stem().unwrap().to_string_lossy())); for c in parse(&decode(&std::fs::read(p).unwrap()), &ext(p)) { println!("{:.3} {:.3} {:?}", c.0, c.1, c.2) } }
+    /// Set ABA_SUBS to a subtitle file to see its lines as they would be shown.
+    #[test] fn read_subs() { let Some(p) = std::env::var_os("ABA_SUBS") else { return }; let p = Path::new(&p); println!("name: {:?}", file_name(&p.file_stem().unwrap().to_string_lossy())); for c in parse(&decode(&std::fs::read(p).unwrap()), &ext(p)) { println!("{:.3} {:.3} {:?}", c.0, c.1, c.2) } }
     #[test] fn names() {
         assert_eq!(file_name("English"), "English"); assert_eq!(file_name("SDH.eng.HI"), "English, SDH"); assert_eq!(file_name("Ice.Age.eng"), "English, Ice Age"); assert_eq!(file_name("English (CC).eng"), "English (CC)");
         assert_eq!(file_name("European.fre"), "French, European"); assert_eq!(file_name(".ar"), "Arabic"); assert_eq!(file_name(""), "Subtitles"); assert_eq!(file_name("2_English"), "English");
@@ -351,11 +351,11 @@ mod tests {
     }
     #[test] fn empty_line_and_codes() { let v = parse("1\n00:00:01,000 --> 00:00:03,000\nOne\n\nTwo\n\n2\n00:00:04,000 --> 00:00:05,000\nThree &#9834; &#x266a;\n\n", "srt"); assert_eq!(v, vec![(1., 3., "One\nTwo".into()), (4., 5., "Three ♪ ♪".into())]); }
     #[test] fn odd_files() { assert_eq!(clean("I&#39;m &quot;fine&quot;"), "I'm \"fine\""); let mut b = "مرحبا بك في الفيلم مرحبا بك في الفيلم".as_bytes().to_vec(); b.push(0xff); assert!(decode(&b).starts_with("مرحبا بك")); }
-    /// Real files with bytes changed at random: nothing may crash, hang or take much memory. Set AFTERGLOW_FUZZ to a folder of small videos.
+    /// Real files with bytes changed at random: nothing may crash, hang or take much memory. Set ABA_FUZZ to a folder of small videos.
     #[test] fn broken_files() {
-        let Some(d) = std::env::var_os("AFTERGLOW_FUZZ") else { return };
+        let Some(d) = std::env::var_os("ABA_FUZZ") else { return };
         let mut seed = 0x9E3779B97F4A7C15u64; let mut rnd = move |n: usize| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed % n.max(1) as u64) as usize };
-        let t = std::env::temp_dir().join(format!("afterglow-fuzz-{}", std::process::id())); let mut n = 0;
+        let t = std::env::temp_dir().join(format!("aba-fuzz-{}", std::process::id())); let mut n = 0;
         for p in dir(Path::new(&d)).into_iter().filter(|p| p.is_file()) {
             let good = std::fs::read(&p).unwrap(); let f = t.with_extension(ext(&p));
             for k in 0..250 {

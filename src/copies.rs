@@ -1,4 +1,4 @@
-//! A safety copy of everything Afterglow knows (lists, ticks, places, settings), made once a day. The last seven are kept.
+//! A safety copy of everything ABA knows (lists, ticks, places, settings), made once a day. The last seven are kept.
 use rusqlite::{Connection, OpenFlags}; use serde_json::{json, Value}; use std::path::{Path, PathBuf}; use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 const KEEP: usize = 7; const BEFORE: &str = "before going back";
 fn today() -> String { let t = unsafe { let mut t = std::mem::zeroed(); GetLocalTime(&mut t); t }; format!("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay) }
@@ -19,7 +19,7 @@ pub fn list(dir: &Path) -> Vec<Value> { let n = |kv: &serde_json::Map<String, Va
 /// What a copy holds, in the same shape as the file "Save a copy" makes. Today's state is kept first, so going back can be undone.
 pub fn take(s: &crate::store::Store, dir: &Path, day: &str) -> Option<Value> { if !is_day(day) && day != BEFORE { return None } let (kv, w) = read(dir.join(format!("{day}.db")))?;
     // trying one copy after another keeps the state from before the first one
-    let trying = std::fs::metadata(dir.join(format!("{BEFORE}.db"))).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e.as_secs() < 3600); make(s, dir, BEFORE, !trying); Some(json!({"format": "afterglow.backup", "kv": kv, "places": w})) }
+    let trying = std::fs::metadata(dir.join(format!("{BEFORE}.db"))).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e.as_secs() < 3600); make(s, dir, BEFORE, !trying); Some(json!({"format": "aba.backup", "kv": kv, "places": w})) }
 #[cfg(test)] mod tests {
     #[test] fn only_days() { assert!(super::is_day("2026-12-28")); assert!(!super::is_day("part")); assert!(!super::is_day("../../../x")); assert!(super::is_day(&super::today())); }
     #[test] fn keeps_seven() {

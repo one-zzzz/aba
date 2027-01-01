@@ -1,13 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-mod ai; mod art; mod marks; mod update; mod media; mod net; mod player; mod scan; mod store; mod subs; mod zip; mod letterboxd; mod copies; mod soon; mod remove; mod extras; mod small; mod about; mod away; mod open; mod tidy; mod free;
+mod ai; mod art; mod marks; mod update; mod media; mod net; mod player; mod scan; mod store; mod subs; mod zip; mod letterboxd; mod copies; mod soon; mod remove; mod extras; mod small; mod about; mod away; mod open; mod tidy; mod free; mod moved;
 use serde_json::{json, Value}; use std::path::PathBuf; use tauri::{http::Response, AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 pub struct App { pub store: store::Store, pub art: PathBuf, pub player: player::Player }
 type St<'a> = State<'a, App>;
 
 /// Beside the program when a file called portable.txt is there, otherwise the usual Windows place.
-fn data_dir() -> PathBuf { if let Some(d) = std::env::var_os("AFTERGLOW_DATA") { return d.into() } let e = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default(); if e.join("portable.txt").exists() { e.join("data") } else { PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Afterglow") } }
+fn data_dir() -> PathBuf { if let Some(d) = std::env::var_os("ABA_DATA") { return d.into() } let e = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default(); if e.join("portable.txt").exists() { e.join("data") } else { static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new(); DIR.get_or_init(|| moved::folder(&PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()))).clone() } }
 
-#[tauri::command(async)] fn boot(s: St) -> Value { let (f, w) = (s.store.files(), s.store.watch()); let kv = s.store.kv_all(); json!({"titles": s.store.titles().iter().filter(|t| t["id"].is_string()).map(|t| scan::full(t, &f, &w)).collect::<Vec<_>>(), "kv": kv.iter().filter(|(k, _)| k.starts_with("ag3.")).collect::<std::collections::HashMap<_, _>>(), "folder": kv.get("folder"), "gemini": kv.get("gemini").is_some_and(|k| !k.is_empty()), "gemini_end": kv.get("gemini").map(|k| key_end(k)), "look": scan::look(&s.store), "version": env!("CARGO_PKG_VERSION"), "vlc": player::folder().is_some(), "test": std::env::var_os("AFTERGLOW_TEST").is_some()}) }
+#[tauri::command(async)] fn boot(s: St) -> Value { let (f, w) = (s.store.files(), s.store.watch()); let kv = s.store.kv_all(); json!({"titles": s.store.titles().iter().filter(|t| t["id"].is_string()).map(|t| scan::full(t, &f, &w)).collect::<Vec<_>>(), "kv": kv.iter().filter(|(k, _)| k.starts_with("ag3.")).collect::<std::collections::HashMap<_, _>>(), "folder": kv.get("folder"), "gemini": kv.get("gemini").is_some_and(|k| !k.is_empty()), "gemini_end": kv.get("gemini").map(|k| key_end(k)), "look": scan::look(&s.store), "version": env!("CARGO_PKG_VERSION"), "vlc": player::folder().is_some(), "test": std::env::var_os("ABA_TEST").is_some()}) }
 #[tauri::command(async)] fn kv_set(s: St, k: String, v: String) { if k.starts_with("ag3.") { s.store.kv_set(&k, &v); if k == "ag3.set" { read_off(&s.store) } } }
 fn read_off(s: &store::Store) { net::OFF.store(s.setting("net") == json!("off"), std::sync::atomic::Ordering::SeqCst) }
 #[tauri::command(async)] fn title(s: St, id: String) -> Option<Value> { scan::one(&s.store, &id) }
@@ -24,7 +24,7 @@ fn key_end(k: &str) -> String { let n = k.chars().count(); if n < 20 { String::n
 #[tauri::command(async)] fn ai_getkey(app: AppHandle) { ai::get_key(app) }
 #[tauri::command(async)] fn open_link(u: String) { ai::open(&u) }
 #[tauri::command(async)] fn from_tmdb(kind: String, ids: Vec<String>) -> std::collections::HashMap<String, String> { net::from_tmdb(&kind, &ids) }
-#[tauri::command(async)] fn save_file(name: String, text: String) -> Result<bool, String> { if std::env::var_os("AFTERGLOW_TEST").is_some() { return std::fs::write(data_dir().join("export.json"), text).map(|_| true).map_err(|e| e.to_string()) } match rfd::FileDialog::new().set_file_name(name).add_filter("JSON", &["json"]).save_file() { Some(p) => std::fs::write(p, text).map(|_| true).map_err(|_| "That file couldn't be saved. Close it if it is open, or pick another folder".to_string()), None => Ok(false) } }
+#[tauri::command(async)] fn save_file(name: String, text: String) -> Result<bool, String> { if std::env::var_os("ABA_TEST").is_some() { return std::fs::write(data_dir().join("export.json"), text).map(|_| true).map_err(|e| e.to_string()) } match rfd::FileDialog::new().set_file_name(name).add_filter("JSON", &["json"]).save_file() { Some(p) => std::fs::write(p, text).map(|_| true).map_err(|_| "That file couldn't be saved. Close it if it is open, or pick another folder".to_string()), None => Ok(false) } }
 #[tauri::command(async)] fn play(app: AppHandle, path: String, from: f64, opts: Value) -> Result<(), String> { player::play(&app, &path, from, &opts) }
 #[tauri::command(async)] fn play_cmd(app: AppHandle, k: String, x: f64, s: Option<String>) -> Result<(), String> { player::cmd(&app, &k, x, s.as_deref().unwrap_or("")) }
 #[tauri::command(async)] fn play_stop(app: AppHandle) -> Value { player::stop(&app) }
@@ -36,16 +36,16 @@ fn key_end(k: &str) -> String { let n = k.chars().count(); if n < 20 { String::n
 #[tauri::command(async)] fn lb_send(csv: String) -> Result<(), String> { letterboxd::send(&csv) }
 #[tauri::command(async)] fn sub_drop(app: AppHandle, path: String, name: String, data: Vec<u8>) -> Result<String, String> { subs::add(&app, &path, &name, &data) }
 #[tauri::command(async)] fn sub_online(app: AppHandle, path: String, lang: String, skip: Vec<String>) -> Result<Value, String> { subs::online(&app, &path, &lang, &skip) }
-#[tauri::command(async)] fn copy_text(text: String) { let t: String = text.chars().take(5000).collect(); if std::env::var_os("AFTERGLOW_TEST").is_some() { let _ = std::fs::write(data_dir().join("clip.txt"), t); } else { ai::set_clip(&t) } }
+#[tauri::command(async)] fn copy_text(text: String) { let t: String = text.chars().take(5000).collect(); if std::env::var_os("ABA_TEST").is_some() { let _ = std::fs::write(data_dir().join("clip.txt"), t); } else { ai::set_clip(&t) } }
 /// Opens Windows Explorer with the file selected. The file itself is not touched.
-#[tauri::command(async)] fn reveal(s: St, path: String) -> Result<(), String> { use std::os::windows::process::CommandExt; let p = PathBuf::from(s.store.kv("folder").unwrap_or_default()).join(path); if !p.is_file() { return Err("That file isn't there. Is the drive connected?".into()) } if std::env::var_os("AFTERGLOW_TEST").is_none() { let _ = std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", p.display())).spawn(); } Ok(()) }
+#[tauri::command(async)] fn reveal(s: St, path: String) -> Result<(), String> { use std::os::windows::process::CommandExt; let p = PathBuf::from(s.store.kv("folder").unwrap_or_default()).join(path); if !p.is_file() { return Err("That file isn't there. Is the drive connected?".into()) } if std::env::var_os("ABA_TEST").is_none() { let _ = std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", p.display())).spawn(); } Ok(()) }
 #[tauri::command(async)] fn small(app: AppHandle, on: bool, ratio: f64, away: bool) -> Result<Value, String> { small::set(&app, on, ratio, away) }
 #[tauri::command(async)] fn tidy_plan(app: AppHandle) -> Result<Value, String> { tidy::plan(&app) }
 #[tauri::command(async)] fn tidy_go(app: AppHandle, ids: Vec<String>) -> Result<Value, String> { tidy::go(&app, &ids) }
 #[tauri::command(async)] fn tidy_undo(app: AppHandle) -> Result<Value, String> { tidy::undo(&app) }
 #[tauri::command(async)] fn disk_space(s: St) -> Option<Value> { open::disk(&s.store.kv("folder").unwrap_or_default()) }
 #[tauri::command(async)] fn discord(id: String, what: Value) -> Result<(), String> { open::discord(&id, &what) }
-#[tauri::command(async)] fn open_with(on: bool) -> Result<(), String> { if std::env::var_os("AFTERGLOW_TEST").is_some() { return Ok(()) } open::register(on) }
+#[tauri::command(async)] fn open_with(on: bool) -> Result<(), String> { if std::env::var_os("ABA_TEST").is_some() { return Ok(()) } open::register(on) }
 #[tauri::command(async)] fn first_file(app: AppHandle) -> Option<String> { let p = open::FIRST.lock().unwrap_or_else(|e| e.into_inner()).take()?; Some(open::inside(&app, &p)) }
 fn bg_name(n: &str) -> bool { n.starts_with("my") && n.len() < 40 && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') }
 #[tauri::command(async)] fn bg_save(s: St, request: tauri::ipc::Request<'_>) -> Result<(), String> {
@@ -71,7 +71,7 @@ fn bg_name(n: &str) -> bool { n.starts_with("my") && n.len() < 40 && n.bytes().a
 #[tauri::command(async)] fn forget(s: St, path: String) { s.store.set_watch(&path, 0., 0.) }
 
 /// The small picture shown over the timeline. An empty answer means a newer question came, or there is none.
-#[tauri::command(async)] fn thumb(app: AppHandle, path: String, t: f64) -> tauri::ipc::Response { tauri::ipc::Response::new(player::thumbs::at(&app, &path, t).unwrap_or_else(|e| { if std::env::var_os("AFTERGLOW_TEST").is_some() { eprintln!("thumb {t}: {e}") } vec![] })) }
+#[tauri::command(async)] fn thumb(app: AppHandle, path: String, t: f64) -> tauri::ipc::Response { tauri::ipc::Response::new(player::thumbs::at(&app, &path, t).unwrap_or_else(|e| { if std::env::var_os("ABA_TEST").is_some() { eprintln!("thumb {t}: {e}") } vec![] })) }
 #[tauri::command(async)] fn copies() -> Vec<Value> { copies::list(&data_dir().join("copies")) }
 #[tauri::command(async)] fn copy_take(s: St, day: String) -> Result<Value, String> { copies::take(&s.store, &data_dir().join("copies"), &day).ok_or_else(|| "That copy could not be read".into()) }
 /// Pictures for the page: /ID-poster.jpg for your titles, /live/ID-poster.jpg for others, /ep/ID/season/episode for episodes.
@@ -116,22 +116,22 @@ fn dark(w: &tauri::WebviewWindow, theme: &str, base: &str) { let own = |i: usize
 /// Shows the window, once.
 fn show_once(app: &AppHandle) {
     static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false); if DONE.swap(true, std::sync::atomic::Ordering::SeqCst) { return }
-    if let Some(w) = app.get_webview_window("main") { let _ = w.show(); icon_again(app); if std::env::var_os("AFTERGLOW_TEST").is_none() { let _ = w.set_focus(); } }
+    if let Some(w) = app.get_webview_window("main") { let _ = w.show(); icon_again(app); if std::env::var_os("ABA_TEST").is_none() { let _ = w.set_focus(); } }
 }
 #[tauri::command] fn shown(app: AppHandle) { show_once(&app) }
 fn main() {
     update::settle();
     *open::FIRST.lock().unwrap() = open::wanted(&std::env::args().collect::<Vec<_>>());
-    let dir = data_dir(); let _ = std::fs::create_dir_all(dir.join("art").join("live")); let store = match store::Store::open(&dir.join("afterglow.db")) { Ok(s) => s, Err(e) => { rfd::MessageDialog::new().set_title("Afterglow").set_level(rfd::MessageLevel::Error).set_description(format!("Afterglow can't open its own data in\n{}\n\n{e}\n\nYour movies are not affected.", dir.display())).show(); return } }; if store.kv("folder").is_none() { if let Ok(f) = std::env::var("AFTERGLOW_FOLDER") { store.kv_set("folder", &f) } }
-    read_off(&store); if let Some(w) = store.kv("wiki_after").and_then(|v| v.parse().ok()) { net::WIKI_AFTER.store(w, std::sync::atomic::Ordering::SeqCst) } let web = dir.join("webview"); let art = dir.join("art");
+    let dir = data_dir(); let _ = std::fs::create_dir_all(dir.join("art").join("live")); let store = match store::Store::open(&moved::file(&dir)) { Ok(s) => s, Err(e) => { rfd::MessageDialog::new().set_title("ABA").set_level(rfd::MessageLevel::Error).set_description(format!("ABA can't open its own data in\n{}\n\n{e}\n\nYour movies are not affected.", dir.display())).show(); return } }; if store.kv("folder").is_none() { if let Ok(f) = std::env::var("ABA_FOLDER") { store.kv_set("folder", &f) } }
+    moved::links(); read_off(&store); if let Some(w) = store.kv("wiki_after").and_then(|v| v.parse().ok()) { net::WIKI_AFTER.store(w, std::sync::atomic::Ordering::SeqCst) } let web = dir.join("webview"); let art = dir.join("art");
     // a test copy may run beside the real one, away from the screen
-    let test = std::env::var_os("AFTERGLOW_TEST").is_some(); let side = std::env::var_os("AFTERGLOW_SIDE").is_some(); let mut b = tauri::Builder::default(); if !test && !side { /* AFTERGLOW_SIDE: a second copy beside the open one, for comparing versions */ b = b.plugin(tauri_plugin_single_instance::init(|a, args, _| { open::send(a, &args); if let Some(w) = a.get_webview_window("main") { let _ = w.unminimize(); let _ = w.set_focus(); } })) }
+    let test = std::env::var_os("ABA_TEST").is_some(); let side = std::env::var_os("ABA_SIDE").is_some(); let mut b = tauri::Builder::default(); if !test && !side { /* ABA_SIDE: a second copy beside the open one, for comparing versions */ b = b.plugin(tauri_plugin_single_instance::init(|a, args, _| { open::send(a, &args); if let Some(w) = a.get_webview_window("main") { let _ = w.unminimize(); let _ = w.set_focus(); } })) }
     b
         .manage(App { store, art, player: Default::default() })
         .register_asynchronous_uri_scheme_protocol("art", |c, r, out| { let (a, p) = (c.app_handle().clone(), r.uri().path().to_string()); std::thread::spawn(move || { let b = picture(&a, &p); let o = Response::builder().header("Access-Control-Allow-Origin", "*"); out.respond(match b { Some((b, k)) => o.header("Content-Type", k).header("Cache-Control", "max-age=31536000, immutable").body(b), None => o.status(404).body(vec![]) }.unwrap()) }); })
         .setup(move |app| {
             soon::load(&app.state::<App>().store); { let a = app.handle().clone(); std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(5)); soon::follow(&a) }); }
-            let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::default()).disable_drag_drop_handler().title("Afterglow").browser_accelerator_keys(false).inner_size(1600., 900.).min_inner_size(900., 600.).center().decorations(false).shadow(true).visible(false).focused(!test).skip_taskbar(test).background_color(tauri::window::Color(0, 0, 0, 0)).data_directory(web).build()?;
+            let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::default()).disable_drag_drop_handler().title("ABA").browser_accelerator_keys(false).inner_size(1600., 900.).min_inner_size(900., 600.).center().decorations(false).shadow(true).visible(false).focused(!test).skip_taskbar(test).background_color(tauri::window::Color(0, 0, 0, 0)).data_directory(web).build()?;
             let s = app.state::<App>(); if s.store.setting("pos") != json!(0) { if let Some(v) = s.store.kv("window").and_then(|v| serde_json::from_str::<Value>(&v).ok()) { if let (Some(x), Some(y), Some(a), Some(b)) = (v["x"].as_i64(), v["y"].as_i64(), v["w"].as_u64(), v["h"].as_u64()) { if w.available_monitors().is_ok_and(|m| m.iter().any(|m| { let (p, z) = (m.position(), m.size()); x + 200 > p.x as i64 && x < p.x as i64 + z.width as i64 && y >= p.y as i64 - 20 && y < p.y as i64 + z.height as i64 - 100 })) { let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32)); let _ = w.set_size(tauri::PhysicalSize::new(a as u32, b as u32)); } } if v["max"] == true { let _ = w.maximize(); } } else if s.store.setting("max") != json!(0) { let _ = w.maximize(); } } else if s.store.setting("max") != json!(0) { let _ = w.maximize(); } if test { let _ = w.unmaximize(); let _ = w.set_size(tauri::PhysicalSize::new(1920, 1032)); let _ = w.set_position(tauri::PhysicalPosition::new(200, 6000)); } { let (t, b) = look_of(&app.state::<App>().store); theme_icon(&w, &t); dark(&w, &t, &b) }
             // the page asks for the window when its first screen is drawn; a slow start shows the dark window with the logo instead
             let a = app.handle().clone(); std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(1200)); show_once(&a) }); let a = app.handle().clone(); std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(1500)); player::warm(&a); player::theme::keep(&a) }); let a = app.handle().clone(); std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(12)); loop { copies::daily(&a.state::<App>().store, &data_dir().join("copies")); std::thread::sleep(std::time::Duration::from_secs(1800)) } }); Ok(()) })
@@ -157,5 +157,5 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![update::update_check, update::update_now, songs, free::free_get, free::free_stop, free::region, boot, kv_set, title, look, check, pick_folder, identify, ai_route, ai_ask, ai_stop, ai_key, ai_getkey, open_link, from_tmdb, save_file, play, play_cmd, play_stop, in_vlc, sub_file, forget, marks_of, reveal, about_file, tidy_plan, tidy_go, tidy_undo, disk_space, discord, open_with, first_file, bg_save, bg_drop, dark_screens, theme_play, theme_stop, locate, remove_files, small, hidden, unhide, places, set_places, forget_all, subs_of, sub_text, sub_drop, sub_online, copy_text, lb_feed, lb_data, lb_file, lb_send, set_icon, shown, thumb, copies, copy_take])
-        .run(tauri::generate_context!()).expect("Afterglow could not start");
+        .run(tauri::generate_context!()).expect("ABA could not start");
 }

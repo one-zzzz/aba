@@ -18,7 +18,7 @@ pub fn locate(s: &Store, id: &str) -> Result<String, String> {
     let mut top = first.parent().map(PathBuf::from).unwrap_or_default();
     while !v.iter().all(|p| p.starts_with(&top)) && top != root && top.pop() {}
     let (arg, shown) = if v.len() == 1 || top == root { (format!("/select,\"{}\"", first.display()), first) } else { (format!("\"{}\"", top.display()), top) };
-    if std::env::var_os("AFTERGLOW_TEST").is_none() {
+    if std::env::var_os("ABA_TEST").is_none() {
         std::process::Command::new("explorer.exe").raw_arg(arg).spawn().map_err(|e| e.to_string())?;
     }
     Ok(shown.to_string_lossy().into_owned())
@@ -138,7 +138,7 @@ pub fn files(app: &AppHandle, id: &str, paths: &[String], go: bool, since: Optio
     if !go {
         return Ok(json!({"n": full.len(), "more": all.saturating_sub(full.len()), "folder": go_away.iter().any(|p| p.is_dir()), "gb": gb}));
     }
-    if std::env::var_os("AFTERGLOW_TEST").is_some() && !root.starts_with(std::env::temp_dir()) {
+    if std::env::var_os("ABA_TEST").is_some() && !root.starts_with(std::env::temp_dir()) {
         return Err("A test copy only deletes made-up files".into());
     }
     let h = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize);
@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn knows_a_newer_file() {
-        let p = std::env::temp_dir().join(format!("afterglow-newer-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("aba-newer-{}", std::process::id()));
         std::fs::write(&p, "x").unwrap();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
         assert!(newer(&p, now - 9e4) && !newer(&p, now + 9e4) && !newer(&p.with_extension("gone"), 0.));
@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn plans_only_its_own() {
-        let root = std::env::temp_dir().join(format!("afterglow-plan-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("aba-plan-{}", std::process::id()));
         let mk = |p: &str| { let p = root.join(p); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(&p, "x").unwrap(); p };
         let a = mk(r"Alone (2001)\Alone.mkv");
         mk(r"Alone (2001)\Subs\2_English.srt");

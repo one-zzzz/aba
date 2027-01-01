@@ -29,20 +29,28 @@ pub fn send(app: &AppHandle, args: &[String]) {
 
 pub fn register(on: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let key = r"HKCU\Software\Classes\Applications\Afterglow.exe";
+    let key = r"HKCU\Software\Classes\Applications\ABA.exe";
     let run = |a: &[&str]| {
         use std::os::windows::process::CommandExt;
         std::process::Command::new("reg.exe").args(a).creation_flags(0x0800_0000).output().map_err(|e| e.to_string()).and_then(|o| if o.status.success() { Ok(()) } else { Err("Windows didn't allow it".to_string()) })
     };
+    let _ = run(&["delete", crate::moved::OLD_KEY, "/f"]);
     if !on {
         return run(&["delete", key, "/f"]);
     }
     run(&["add", &format!(r"{key}\shell\open\command"), "/ve", "/d", &format!("\"{}\" \"%1\"", exe.display()), "/f"])?;
-    run(&["add", key, "/v", "FriendlyAppName", "/d", "Afterglow", "/f"])?;
+    run(&["add", key, "/v", "FriendlyAppName", "/d", "ABA", "/f"])?;
     for e in crate::media::VIDEO {
         run(&["add", &format!(r"{key}\SupportedTypes"), "/v", &format!(".{e}"), "/d", "", "/f"])?;
     }
     Ok(())
+}
+
+pub fn taken_over() {
+    use std::os::windows::process::CommandExt;
+    if std::process::Command::new("reg.exe").args(["query", crate::moved::OLD_KEY]).creation_flags(0x0800_0000).output().is_ok_and(|o| o.status.success()) {
+        let _ = register(true);
+    }
 }
 
 static PIPE: Mutex<Option<(String, std::fs::File)>> = Mutex::new(None);
@@ -57,7 +65,7 @@ fn frame(f: &mut std::fs::File, op: u32, v: &Value) -> std::io::Result<()> {
 
 fn join(id: &str) -> Option<std::fs::File> {
     (0..4).find_map(|i| {
-        let mut f = std::fs::OpenOptions::new().read(true).write(true).open(format!(r"\\.\pipe\{}discord-ipc-{i}", if std::env::var_os("AFTERGLOW_TEST").is_some() { "afterglow-test-" } else { "" })).ok()?;
+        let mut f = std::fs::OpenOptions::new().read(true).write(true).open(format!(r"\\.\pipe\{}discord-ipc-{i}", if std::env::var_os("ABA_TEST").is_some() { "aba-test-" } else { "" })).ok()?;
         frame(&mut f, 0, &json!({"v": 1, "client_id": id})).ok()?;
         let mut h = [0u8; 8];
         f.read_exact(&mut h).ok()?;
@@ -68,7 +76,7 @@ fn join(id: &str) -> Option<std::fs::File> {
     })
 }
 
-const MARK: &str = "https://raw.githubusercontent.com/one-zzzz/afterglow/main/docs/icon.png";
+const MARK: &str = "https://raw.githubusercontent.com/one-zzzz/aba/main/docs/icon.png";
 static ICON: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 fn icon(id: &str) -> String {
@@ -90,20 +98,11 @@ pub fn discord(id: &str, what: &Value) -> Result<(), String> {
     }
     let Some((_, f)) = g.as_mut() else { return Err("Discord isn't open".into()) };
     let act = if what.is_null() { Value::Null } else {
-        let mut a = json!({"type": 3, "details": what["t"], "state": if what["p"] == true { "Paused".to_string() } else { what["s"].as_str().unwrap_or("").to_string() }});
+        let mut a = json!({"type": 3, "details": what["t"], "state": what["s"].as_str().unwrap_or("")});
         if a["state"].as_str().is_some_and(|s| s.len() < 2) {
             a.as_object_mut().unwrap().remove("state");
         }
-        let mark = icon(id);
-        a["assets"] = match what["img"].as_str().filter(|u| u.starts_with("https://images.metahub.space/poster/")) {
-            Some(u) => json!({"large_image": u, "large_text": what["t"], "small_image": mark, "small_text": "Afterglow"}),
-            None => json!({"large_image": mark, "large_text": "Afterglow"}),
-        };
-        if let Some(e) = what["end"].as_i64().filter(|e| *e > 0) {
-            a["timestamps"] = json!({"end": e});
-        } else if let Some(b) = what["start"].as_i64().filter(|b| *b > 0) {
-            a["timestamps"] = json!({"start": b});
-        }
+        a["assets"] = json!({"large_image": icon(id), "large_text": "ABA"});
         a
     };
     let r = frame(f, 1, &json!({"cmd": "SET_ACTIVITY", "nonce": crate::store::now().to_string(), "args": {"pid": std::process::id(), "activity": act}}));

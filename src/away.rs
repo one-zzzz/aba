@@ -69,7 +69,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 
 fn make(main: HWND) -> Vec<isize> {
     unsafe {
-        let c = windows_sys::core::w!("AfterglowDark");
+        let c = windows_sys::core::w!("ABADark");
         let i = GetModuleHandleW(std::ptr::null());
         let mut k: WNDCLASSW = std::mem::zeroed();
         k.lpfnWndProc = Some(proc);
@@ -166,7 +166,7 @@ pub fn watch(app: &AppHandle) {
                 }
                 was = now;
             }
-            let front = std::env::var_os("AFTERGLOW_TEST").is_some() || main_window(&a).is_some_and(|h| unsafe { GetForegroundWindow() } == h);
+            let front = std::env::var_os("ABA_TEST").is_some() || main_window(&a).is_some_and(|h| unsafe { GetForegroundWindow() } == h);
             let want = WANT.load(SeqCst) && !OFF.load(SeqCst) && front;
             if want != shown {
                 shown = want;

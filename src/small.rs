@@ -58,7 +58,7 @@ fn spot(app: &AppHandle, h: HWND, ratio: f64) -> RECT {
     let saved = app.state::<App>().store.kv("small").and_then(|v| serde_json::from_str::<Value>(&v).ok());
     let w = saved.as_ref().and_then(|v| v["w"].as_f64()).unwrap_or(520. * k).clamp(280. * k, 1600. * k);
     let (w, t) = (w.round() as i32 + dx, (w / ratio).round() as i32 + dy);
-    if std::env::var_os("AFTERGLOW_TEST").is_some() {
+    if std::env::var_os("ABA_TEST").is_some() {
         return RECT { left: 1600, top: 6700, right: 1600 + w, bottom: 6700 + t };
     }
     let at = |x: i32, y: i32| RECT { left: x, top: y, right: x + w, bottom: y + t };

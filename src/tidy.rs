@@ -253,7 +253,7 @@ fn root(app: &AppHandle) -> Result<PathBuf, String> {
     if r.as_os_str().is_empty() || !r.is_dir() {
         return Err("The movie folder isn't there right now".into());
     }
-    if std::env::var_os("AFTERGLOW_TEST").is_some() && !r.starts_with(std::env::temp_dir()) {
+    if std::env::var_os("ABA_TEST").is_some() && !r.starts_with(std::env::temp_dir()) {
         return Err("A test copy only tidies made-up files".into());
     }
     if st.player.on.load(Ordering::SeqCst) {
@@ -286,7 +286,7 @@ fn tell(app: &AppHandle, id: &str, files: &[Step]) {
 
 pub fn go(app: &AppHandle, ids: &[String]) -> Result<Value, String> {
     let r = root(app)?;
-    let _g = scan::hold().ok_or("Afterglow is checking your folder. Try again in a moment")?;
+    let _g = scan::hold().ok_or("ABA is checking your folder. Try again in a moment")?;
     let st = app.state::<App>();
     let todo: Vec<Item> = items(&st.store, &r).into_iter().filter(|i| i.skip.is_none() && ids.contains(&i.id)).collect();
     let (mut log, mut bad, mut good): (Past, Vec<String>, usize) = (saved(&st.store), vec![], 0);
@@ -322,7 +322,7 @@ pub fn go(app: &AppHandle, ids: &[String]) -> Result<Value, String> {
 
 pub fn undo(app: &AppHandle) -> Result<Value, String> {
     let r = root(app)?;
-    let _g = scan::hold().ok_or("Afterglow is checking your folder. Try again in a moment")?;
+    let _g = scan::hold().ok_or("ABA is checking your folder. Try again in a moment")?;
     crate::player::theme::hush();
     let st = app.state::<App>();
     let mut keep = saved(&st.store);
@@ -392,7 +392,7 @@ mod tests {
 
     #[test]
     fn undo_is_all_or_nothing() {
-        let r = std::env::temp_dir().join("afterglow-tidy-undo");
+        let r = std::env::temp_dir().join("aba-tidy-undo");
         let _ = std::fs::create_dir_all(r.join("New"));
         let _ = std::fs::create_dir_all(r.join("Old"));
         std::fs::write(r.join(r"New\New.mkv"), "x").unwrap();
@@ -409,7 +409,7 @@ mod tests {
 
     #[test]
     fn moves_with_its_subtitles() {
-        let r = std::env::temp_dir().join("afterglow-tidy-test");
+        let r = std::env::temp_dir().join("aba-tidy-test");
         let _ = std::fs::create_dir_all(r.join("Heat.1995.1080p"));
         for f in [r"Heat.1995.1080p\Heat.1995.mkv", r"Heat.1995.1080p\Heat.1995.en.srt", "Loose.2001.mp4", "Loose.2001.srt"] {
             std::fs::write(r.join(f), "x").unwrap();

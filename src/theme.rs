@@ -3,8 +3,8 @@ use super::*;
 static TURN: AtomicU64 = AtomicU64::new(0);
 
 fn aout() -> Vec<String> {
-    let v = std::env::var("AFTERGLOW_VLC").unwrap_or_default();
-    match (std::env::var_os("AFTERGLOW_TEST").is_some(), v.contains("--aout")) {
+    let v = std::env::var("ABA_VLC").unwrap_or_default();
+    match (std::env::var_os("ABA_TEST").is_some(), v.contains("--aout")) {
         (true, true) => {
             let id = v.rsplit('{').next().map(|x| format!("--directx-audio-device={{{x}")).unwrap_or_default();
             vec!["--aout=directsound,none".into(), id]
@@ -325,7 +325,7 @@ mod tests {
     fn lets_go() {
         let f = std::path::PathBuf::from(std::env::var("SONGFILE").unwrap());
         for stop in [150u128, 700, 2500, 5000] {
-            let raw = std::env::temp_dir().join(format!("afterglow-song-{stop}.tmp"));
+            let raw = std::env::temp_dir().join(format!("aba-song-{stop}.tmp"));
             let to = format!("--audiofile-file={}", raw.display());
             let t = std::time::Instant::now();
             let r = super::run(&["--vout=vdummy", "--quiet", "--no-osd", "--no-lua", "--aout=afile", "--audiofile-format=s16", "--audiofile-channels=2", &to], &f, &[":start-time=43.5".into(), ":stop-time=79".into(), ":avcodec-hw=none".into(), ":avcodec-skip-frame=4".into()], 40., &raw, &|| t.elapsed().as_millis() > stop);

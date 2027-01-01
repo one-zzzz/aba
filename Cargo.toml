@@ -1,9 +1,9 @@
 [package]
-name = "afterglow"
-version = "1.17.1"
+name = "aba"
+version = "1.18.0"
 edition = "2021"
 license = "MIT"
-description = "Afterglow, an offline movie and show library"
+description = "ABA, an offline movie and show library"
 
 [build-dependencies]
 tauri-build = "2.8"

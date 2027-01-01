@@ -488,8 +488,8 @@ mod tests {
         (r"Moon Knight Complete Series\S01E01.mkv", "Moon Knight", None, Some(1), Some(1)),
         (r"S.W.A.T.2017.S01E01.mkv", "S.W.A.T.", Some(2017), Some(1), Some(1))];
         let same = |a: &str, b: &str| norm(a) == norm(b); let mut bad = 0; for (p, t, y, s, e) in l { let n = parse(p); if !same(&n.title, t) || n.year != *y || n.season != *s || n.episode != *e { println!("{p}\n    got {:?} {:?} {:?} {:?}   want {t:?} {y:?} {s:?} {e:?}", n.title, n.year, n.season, n.episode); bad += 1 } } assert_eq!(bad, 0) }
-    /// Set AFTERGLOW_NAMES to a text file with one path a line to see how each is read.
-    #[test] fn read_names() { let Some(p) = std::env::var_os("AFTERGLOW_NAMES") else { return }; for l in std::fs::read_to_string(p).unwrap().lines().filter(|l| !l.trim().is_empty()) { let n = parse(&l.replace('/', "\\")); println!("{l}\n    title={:?} year={:?} S{:?} E{:?} ep_title={:?} q={:?}", n.title, n.year, n.season, n.episode, n.ep_title, n.quality) } }
+    /// Set ABA_NAMES to a text file with one path a line to see how each is read.
+    #[test] fn read_names() { let Some(p) = std::env::var_os("ABA_NAMES") else { return }; for l in std::fs::read_to_string(p).unwrap().lines().filter(|l| !l.trim().is_empty()) { let n = parse(&l.replace('/', "\\")); println!("{l}\n    title={:?} year={:?} S{:?} E{:?} ep_title={:?} q={:?}", n.title, n.year, n.season, n.episode, n.ep_title, n.quality) } }
     #[test] fn several() { assert_eq!(with(r"a\F.S02E01E02.mkv", 2, 1), [2]); assert_eq!(with("F.S02E01-E03.1080p.mkv", 2, 1), [2, 3]); assert_eq!(with("F.S02E01-02.mkv", 2, 1), [2]); assert!(with("F.S02E01-1080p.mkv", 2, 1).is_empty()); assert!(with("F.S02E01.E2.mkv", 2, 1).is_empty()); assert_eq!(with("F - 1x05-06.mkv", 1, 5), [6]);
         for (n, w) in [("Show S01E01-S01E02.mkv", vec![2]), ("Show S01E01+E02.mkv", vec![2]), ("Show S01E01 & E02.mkv", vec![2]), ("Show 1x01-1x02.mkv", vec![2]), ("Show - 01-02.mkv", vec![2]), ("Show S01E01 E02 Name.mkv", vec![2]), ("Show S01E01 - 24 Hours.mkv", vec![]), ("Show.S01E01.Eleven.mkv", vec![]), ("Show S01E01-E04.mkv", vec![2, 3, 4])] { assert_eq!(with(n, 1, 1), w, "{n}") } }
     #[test] fn comparing() { assert_eq!(alike("Men In Black II", "Men in Black 2"), 1.); assert_eq!(alike("The Incredibles", "Incredibles"), 1.); assert_eq!(alike("Peter Pan Wendy", "Peter Pan & Wendy"), 1.); assert!(alike("Nope", "NOPE (Reimagined)") < 0.7); assert!(alike("PiratesoftheCaribbeanCurseoftheBlackPearl", "Pirates of the Caribbean: The Curse of the Black Pearl") > 0.9); }
@@ -501,7 +501,7 @@ mod part_tests {
 
     #[test]
     fn half_files_are_not_whole() {
-        let d = std::env::temp_dir().join("afterglow-part");
+        let d = std::env::temp_dir().join("aba-part");
         std::fs::create_dir_all(&d).unwrap();
         let head = |n: u64| {
             let mut b = vec![0x1A, 0x45, 0xDF, 0xA3, 0x84, 1, 2, 3, 4, 0x18, 0x53, 0x80, 0x67, 0x01];

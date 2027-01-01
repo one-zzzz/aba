@@ -14,7 +14,7 @@ const SITE: &str = "https://archive.org";
 static ON: Mutex<Option<HashMap<String, Arc<AtomicBool>>>> = Mutex::new(None);
 
 fn site() -> String {
-    std::env::var_os("AFTERGLOW_TEST").and(std::env::var("AFTERGLOW_FREE").ok()).unwrap_or_else(|| SITE.into())
+    std::env::var_os("ABA_TEST").and(std::env::var("ABA_FREE").ok()).unwrap_or_else(|| SITE.into())
 }
 
 fn last_year(secs: i64) -> i32 {
@@ -76,7 +76,7 @@ fn find(title: &str, year: i32, mins: f64) -> Result<Option<Value>, String> {
 }
 
 fn fetch(app: &AppHandle, id: &str, u: &str, size: u64, part: &Path, stop: &AtomicBool) -> Result<(), String> {
-    let web: ureq::Agent = ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(20))).timeout_recv_response(Some(Duration::from_secs(40))).user_agent("Afterglow/0.1 (movie library)").build().into();
+    let web: ureq::Agent = ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(20))).timeout_recv_response(Some(Duration::from_secs(40))).user_agent("ABA/0.1 (movie library)").build().into();
     let mut f = fs::File::create(part).map_err(|e| e.to_string())?;
     let (mut have, mut told, mut shown, mut tries) = (0u64, 0, false, 0);
     let mut buf = vec![0u8; 1 << 17];
