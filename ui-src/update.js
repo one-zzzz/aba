@@ -1,12 +1,44 @@
-function updShow(u){
+I.bell='<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15z"/><path d="M10 21.500h4"/>';I.help='<path d="M8.300 8.600a3.700 3.700 0 1 1 5.600 3.200c-1.200.7-1.900 1.400-1.900 2.700v.5"/><path d="M12 19h.01"/>';
+SETS.splice(SETS.findIndex(s=>s[0]==='ai')+1,0,['fix','Posters with AI','When a poster, a banner or a fact is missing or wrong.',[['','Find posters and info with AI','ABA writes the question, any AI answers it, and ABA checks the answer before it uses it. Real pictures only.',()=>'<div class="seg"><button data-nav="fix">Start</button></div>']]]);
+let updOpen=0;
+function updShow(u){if(updOpen)return;updOpen=1;
   const e=document.createElement('section');e.id='upd';e.setAttribute('role','dialog');e.setAttribute('aria-modal','true');e.setAttribute('aria-labelledby','updh');e.dataset.tauriDragRegion='';
   e.innerHTML=`<div class="uin"><div class="mark">${$('header .mark').innerHTML}</div><h1 id="updh">New update</h1><p>ABA ${esc(u.v)} is ready. You have ${esc(u.now)}.</p>${u.notes.length?`<ul>${u.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}<div class="ub"><button class="btn main" data-up="now">Update now</button><button class="btn" data-up="next">Remind me next time</button><button class="btn" data-up="later">Don't remind me for 15 days</button></div><div class="ug" hidden><i></i></div><small role="status"></small></div>`;
-  const was=document.activeElement,say=t=>$('small',e).textContent=t,shut=()=>{delete R.dataset.upd;e.classList.add('go');setTimeout(()=>e.remove(),200);was?.focus?.({preventScroll:true})};let busy=0;
+  const was=document.activeElement,say=t=>$('small',e).textContent=t,shut=()=>{updOpen=0;delete R.dataset.upd;e.classList.add('go');setTimeout(()=>e.remove(),200);was?.focus?.({preventScroll:true})};let busy=0;
   hear('update',n=>{$('.ug i',e).style.width=n+'%';say(n<100?`Downloading, ${n}%`:'Restarting…')});
-  e.onclick=async x=>{x.stopPropagation();const k=x.target.closest('button')?.dataset.up;if(!k||busy)return;if(k==='next')return shut();if(k==='later'){save('updq',Date.now()+15*864e5);return shut()}
+  e.onclick=async x=>{x.stopPropagation();const k=x.target.closest('button')?.dataset.up;if(!k||busy)return;if(k==='next')return shut();if(k==='later'){save('updq',Date.now()+15*864e5);BELL.up=null;bellDot();return shut()}
     busy=1;$$('button',e).forEach(b=>b.disabled=true);$('.ug',e).hidden=false;say('Downloading…');
     try{await inv('update_now')}catch(q){busy=0;$$('button',e).forEach(b=>b.disabled=false);$('.ug',e).hidden=true;say(String(q).replace(/\.?$/,'.')+' You can also get it from the GitHub page.')}};
   e.addEventListener('keydown',x=>{x.stopPropagation();const b=$$('button:not([disabled])',e),i=b.indexOf(document.activeElement);if(x.key==='Escape'&&!busy)shut();else if((x.key==='Tab'||x.key.startsWith('Arrow'))&&b.length){x.preventDefault();const back=x.shiftKey||x.key==='ArrowLeft'||x.key==='ArrowUp';b[(i+(back?-1:1)+b.length)%b.length].focus()}});
   $('#pop').hidden=true;$('#menu').hidden=true;R.dataset.upd=1;document.body.append(e);$('button',e).focus({preventScroll:true})}
-async function updLook(){if(load('updq',0)>Date.now())return;const u=await inv('update_check').catch(()=>null);if(!u)return;const show=()=>P.on||document.hidden?setTimeout(show,3000):updShow(u);show()}
-{const go=()=>R.dataset.ready?setTimeout(updLook,700):setTimeout(go,300);go()}
+const NEWS=[
+{v:'1.20',d:'January 2027',n:[
+  ['full','Full screen for the whole app','A new button between Search and Settings. The taskbar goes away, and so do minimize, resize and close until your mouse goes to that corner. Press it again to go back.','Try it'],
+  ['rows','New movies and new shows apart','Recently added is two rows on Home now, one for movies and one for shows. Settings, Home can put them back together.','Show me'],
+  ['who','Directors and actors','A movie\'s page says who made it, with a photo of the director. Press a name to see everything from that person. Search finds directors, actors, countries and years, and the filters in Movies and Shows have them too.','Search for someone'],
+  ['fix','Real posters with any AI','When a poster, a banner or a fact is missing or wrong, ABA writes the question and any AI finds the real ones. ABA checks the answer, and you see it before anything changes.','Open it'],
+  ['bell','This bell','Updates wait here now, so nothing covers the screen when you open ABA.','']],
+ f:['The small bars under the big banner are plain now: white for the title you see and gray for the others. No line runs through them any more']},
+{v:'1.19.1',d:'January 2027',s:['Every tab keeps your place, with the open page, filters and search','Press the tab you are in to go to its main page, and again to start over']},
+{v:'1.19',d:'January 2027',s:['As many movie and show folders as you like, also on other drives','A movie no longer comes back after its file is gone']},
+{v:'1.18',d:'January 2027',s:['Afterglow is called ABA','Discord shows the logo and the minutes remaining']}];
+const verN=v=>String(v).split('.').map(Number),newer1=(a,b)=>{const x=verN(a),y=verN(b);for(let i=0;i<3;i++)if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0);return false},verS=v=>String(v).replace(/^(\d+\.\d+)\.0$/,'$1');
+const BELL={up:null,fresh:0};
+{const was=load('newsv','');BELL.fresh=was?newer1(B.version,was):Object.keys(KV).some(k=>/^ag3\.(set|seen|lists|last)$/.test(k));if(!was&&!BELL.fresh)save('newsv',B.version)}
+const bell=document.createElement('button');bell.className='ic';bell.id='bell';bell.setAttribute('aria-haspopup','menu');$('header nav [data-nav=search]').before(bell);
+function bellDot(){const n=BELL.up&&load('upseen','')!==BELL.up.v||BELL.fresh;bell.innerHTML=ic('bell')+(n?'<i></i>':'');const t=n?'Notifications, something new':'Notifications';bell.title=t;bell.setAttribute('aria-label',t)}
+function bellMenu(b){const u=BELL.up,f=BELL.fresh,N=NEWS[0];menu(b,`<p>Notifications</p>${u?`<div class="nt"><b>ABA ${esc(verS(u.v))} is ready</b><span>${esc(u.notes[0]||'A new version with fixes and new things.')}</span><button data-n="up">See the update</button></div>`:''}${f?`<div class="nt"><b>ABA was updated to ${esc(verS(B.version))}</b><span>${esc(N.n.slice(0,3).map(x=>x[1]).join('. '))}.</span><button data-n="news">See what's new</button></div>`:''}${u||f?'':`<div class="nt"><b>Nothing new right now</b><span>You have ABA ${esc(verS(B.version))}. New versions show up here.</span><button data-n="news">What came with this version</button></div>`}`,x=>{const k=x?.dataset.n;if(!k)return;$('#menu').hidden=true;if(k==='up')updShow(u);else go({p:'news'})},350);
+  if(u)save('upseen',u.v);if(f){BELL.fresh=0;save('newsv',B.version)}bellDot()}
+const newsPic=k=>{const P=(a,c)=>a.slice(0,5).map(m=>`<img src="${art(m,'poster')}" alt="">`).join('')||'<u></u><u></u><u></u><u></u><u></u>',nw=t=>own().filter(m=>m.k===t).sort((a,b)=>(b.add||0)-(a.add||0));
+  if(k==='full'){const m=T[heroes[0]]||own().find(m=>!m.plain);return`<div class="n-full"><div><i>${m?`<img src="${art(m,'card')}" alt="">`:''}<s></s></i></div><div><i>${m?`<img src="${art(m,'card')}" alt="">`:''}<b>${ic('unfull')}</b></i></div></div>`}
+  if(k==='rows')return`<div class="n-rows"><b>Recently added movies</b><div>${P(nw('movie'))}</div><b>Recently added shows</b><div>${P(nw('show'))}</div></div>`;
+  if(k==='who'){const c=pplCount('dir',own()).slice(0,3).map(x=>x[0]);return`<div class="n-who">${(c.length?c:['First Last']).map(n=>`<div>${face(n)}<span><small>Director</small><b>${esc(n)}</b></span></div>`).join('')}</div>`}
+  if(k==='fix'){const m=own().filter(m=>m.art?.poster&&!m.plain)[0];return`<div class="n-fix"><div><span>${ic('help')}</span><small>Before</small></div>${ic('right')}<div>${m?`<img src="${art(m,'poster')}" alt="">`:'<span></span>'}<small>After</small></div></div>`}
+  return`<div class="n-bell"><span>${ic('bell')}<i></i></span></div>`};
+hear('reload',()=>setTimeout(()=>{if(cur.p==='news'&&!P.on)keepY(redraw)},1500));
+PAGES.news=()=>{const N=NEWS[0];for(let i=later.length;i--;)if(/^ABA was updated/.test(later[i][0]))later.splice(i,1);if(BELL.fresh){BELL.fresh=0;save('newsv',B.version);bellDot()}return`<div class="page news"><div class="head"><h1>What's new in ${N.v}<small>${N.d}</small></h1></div><div class="nl">${N.n.map(([k,t,d,a])=>`<section>${newsPic(k)}<div><h2>${t}</h2><p>${d}</p>${a?`<button class="btn" data-try="${k}">${a}</button>`:''}</div></section>`).join('')}</div><div class="nf"><h2>Fixed</h2><ul>${N.f.map(x=>`<li>${ic('check')}${esc(x)}</li>`).join('')}</ul><h2>Before that</h2>${NEWS.slice(1).map(x=>`<div><b>${x.v}</b><small>${x.d}</small><p>${x.s.map(esc).join('. ')}.</p></div>`).join('')}</div></div>`};
+const newsTry=k=>{if(k==='full')fullToggle();else if(k==='fix')go({p:'fix'});else if(k==='who')go({p:'search'});else if(k==='rows'){go({p:'home'});settled(()=>{const r=$$('.row[data-row^="Recently added"]',now.el)[0];if(r)scrollTo({top:scrollY+r.getBoundingClientRect().top-130,behavior:calm()?'auto':'smooth'})})}};
+function bellClick(d,b){if(b.id==='bell')bellMenu(b);else if(d.try)newsTry(d.try);else return 0;return 1}
+async function updLook(){if(load('updq',0)>Date.now())return;const u=await inv('update_check').catch(()=>null);if(u){BELL.up=u;bellDot()}}
+bellDot();
+{const go1=()=>{if(!R.dataset.ready)return setTimeout(go1,300);setTimeout(updLook,700);setInterval(updLook,216e5);if(BELL.fresh)setTimeout(()=>{if(BELL.fresh&&!P.on)toastBy(`ABA was updated to ${verS(B.version)}`,"See what's new",()=>go({p:'news'}))},1600)};go1()}

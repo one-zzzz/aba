@@ -67,7 +67,7 @@ fn trim(l: &DynamicImage) -> Option<RgbaImage> { let r = l.to_rgba8(); let (mut 
 pub fn path(dir: &Path, id: &str, k: &str) -> PathBuf { dir.join(format!("{id}-{k}.{}", if k == "logo" { "png" } else { "jpg" })) }
 /// Fetches and stores everything for one title. Returns what the screens need to know about it.
 pub fn make(dir: &Path, id: &str) -> Value {
-    let f = |k: &str| fixed(id, k).map(|b| b.to_vec());
+    let f = |k: &str| crate::fix::own(dir, id, k).or_else(|| fixed(id, k).map(|b| b.to_vec()));
     let broke = std::sync::atomic::AtomicBool::new(false); let raw = |k: &str, u: &str| f(k).map(Ok).unwrap_or_else(|| bytes(&format!("{NET}/{u}/large/{id}/img")).inspect_err(|e| if e.parse::<u16>().is_err() { broke.store(true, std::sync::atomic::Ordering::SeqCst) })).and_then(|b| open(&b)).ok();
     let (bg0, po0, lo0) = std::thread::scope(|s| { let a = s.spawn(|| raw("bg", "background")); let b = s.spawn(|| raw("poster", "poster")); let c = s.spawn(|| raw("logo", "logo")); (a.join().ok().flatten(), b.join().ok().flatten(), c.join().ok().flatten()) });
     let bg0 = match (bg0, REVIEW["down"][id].as_f64()) { (Some(b), Some(k)) => Some(lower(&b, k)), (b, _) => b };
@@ -84,7 +84,24 @@ pub fn make(dir: &Path, id: &str) -> Value {
         let mut c = fit(b, 400, 600, (x.unwrap_or(0.5), 0.5)).to_rgba8(); for (_, y, p) in c.enumerate_pixels_mut() { let k = 1. - ((y as f64 - 260.) * if flat { 0.0014 } else { 0.0032 }).clamp(0., if flat { 0.5 } else { 0.92 }); for i in 0..3 { p[i] = (p[i] as f64 * k) as u8 } }
         if let Some(l) = &logo { let (bw, bh) = if flat { (344, 290) } else { (330, 210) }; let (w, h) = (bw, (bw * l.height() / l.width()).min(bh)); let w = w.min(h * l.width() / l.height()); let mut l = image::imageops::resize(l, w, h, image::imageops::FilterType::Lanczos3); let mid = fit(&DynamicImage::ImageRgba8(c.clone()), 1, 1, (0.5, if flat { 0.5 } else { 0.9 })).to_rgb8().get_pixel(0, 0).0; if o["dark"] == 1 || flat && contrast(&l, mid) < 3. && !solid_art(&l) { for p in l.pixels_mut() { *p = Rgba([255, 255, 255, p[3]]) } } image::imageops::overlay(&mut c, &l, ((400 - w) / 2) as i64, if flat { (300 - h as i64 / 2).max(20) } else { (560 - h) as i64 }) }
         DynamicImage::ImageRgba8(c) }) };
-    if let Some(p) = &po { let _ = jpg(p, &path(dir, id, "poster"), 90); o["poster"] = json!(1); o["v"] = json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)) } if !reviewed(id) { o["new"] = json!(1) } if broke.load(std::sync::atomic::Ordering::SeqCst) { o["again"] = json!(1) } o
+    if let Some(p) = &po { let _ = jpg(p, &path(dir, id, "poster"), 90); o["poster"] = json!(1); o["v"] = json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)) } if po0.is_none() { o["np"] = json!(1) } if !reviewed(id) { o["new"] = json!(1) } if broke.load(std::sync::atomic::Ordering::SeqCst) { o["again"] = json!(1) } o
+}
+pub fn replace(dir: &Path, id: &str, k: &str, i: &DynamicImage, o: &mut Value) {
+    let Some(m) = o.as_object_mut() else { return };
+    match k {
+        "poster" => { if jpg(&fit(i, 400, 600, (0.5, 0.5)), &path(dir, id, "poster"), 90).is_ok() { m.insert("poster".into(), json!(1)); m.remove("np"); } }
+        "bg" => {
+            let b = fit(i, 1920, 1080, (0.5, 0.3)); if jpg(&b, &path(dir, id, "bg"), 90).is_err() { return } let _ = jpg(&fit(&b, 640, 360, (0.5, 0.5)), &path(dir, id, "card"), 90);
+            let mut a = fit(&b, 160, 90, (0.5, 0.5)).blur(11.); let l = lum(&a); dim(&mut a, (0.24 / l.max(0.05)).min(1.)); let _ = jpg(&a, &path(dir, id, "amb"), 92);
+            m.insert("s".into(), json!((lum(&b.crop_imm(0, 380, 1000, 700)) * 100.).round() / 100.)); m.insert("bg".into(), json!(1)); m.remove("plain");
+        }
+        _ => {
+            let Some(l) = trim(i) else { return }; let l = if l.width() > 640 { DynamicImage::ImageRgba8(l).resize(640, 4000, image::imageops::FilterType::Lanczos3).to_rgba8() } else { l }; let t = path(dir, id, "logo").with_extension("part.png"); if l.save(&t).and_then(|_| std::fs::rename(&t, path(dir, id, "logo")).map_err(Into::into)).is_err() { return }
+            m.remove("dark"); m.remove("dim"); match tone(&l) { 1 => { m.insert("dark".into(), json!(1)); } 2 => { m.insert("dim".into(), json!(1)); } _ => {} }
+            m.insert("lw".into(), json!((l.width() as f64 / l.height() as f64 * 100.).round() / 100.)); m.insert("logo".into(), json!(1));
+        }
+    }
+    m.insert("v".into(), json!(crate::store::now()));
 }
 /// Pictures for titles you do not own: fetched the first time they are looked at, then kept.
 /// A poster by the address in an imported list file (TMDB's picture server, no key needed). Kept like the others.
@@ -95,7 +112,7 @@ pub fn listed(dir: &Path, id: &str, name: &str) -> Option<Vec<u8>> {
 }
 pub fn wall(dir: &Path, id: &str) -> Option<Vec<u8>> {
     if blocked(id, "poster") { return None } let p = path(&dir.join("live"), id, "wall"); if let Ok(b) = std::fs::read(&p) { return Some(b) }
-    let b = fixed(id, "poster").map(|b| b.to_vec()).map(Ok).unwrap_or_else(|| bytes(&format!("{NET}/poster/large/{id}/img"))).ok()?; jpg(&fit(&open(&b).ok()?, 1000, 1500, (0.5, 0.5)), &p, 88).ok()?; std::fs::read(&p).ok()
+    let b = crate::fix::own(dir, id, "poster").or_else(|| fixed(id, "poster").map(|b| b.to_vec())).map(Ok).unwrap_or_else(|| bytes(&format!("{NET}/poster/large/{id}/img"))).ok()?; jpg(&fit(&open(&b).ok()?, 1000, 1500, (0.5, 0.5)), &p, 88).ok()?; std::fs::read(&p).ok()
 }
 pub fn live(dir: &Path, id: &str, k: &str) -> Option<Vec<u8>> {
     let p = path(&dir.join("live"), id, k); if let Ok(b) = std::fs::read(&p) { return Some(b) } if let Some(b) = fixed(id, if k == "card" { "bg" } else { k }) { if k == "card" { jpg(&fit(&open(b).ok()?, 640, 360, (0.5, 0.3)), &p, 88).ok()?; return std::fs::read(&p).ok() } return Some(b.to_vec()) } if blocked(id, k) || k == "card" && blocked(id, "bg") { return None }

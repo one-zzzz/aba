@@ -8,7 +8,7 @@ A Windows app for the movies and shows that are already on your PC. It turns a f
 
 <img src="https://github.com/user-attachments/assets/1716ff66-edb4-4b9b-8f50-bab7beb00029" width="100%" alt="Home">
 
-There is no account, no server and no subscription. Names and pictures are fetched once and saved, so your library also works without internet. When it starts, it asks GitHub once whether there is a newer version. Nothing about you or your library is sent, and with the internet set to Never in Settings it does not ask. Your video files are only read, never renamed, moved or changed. Only Delete and Tidy change them, and only when you ask for it: Delete uses the Recycle Bin, right away or on a later day you picked, and Tidy can be undone.
+There is no account, no server and no subscription. Names and pictures are fetched once and saved, so your library also works without internet. When it starts, and every six hours while it is open, it asks GitHub whether there is a newer version. A new one waits behind the bell. Nothing about you or your library is sent, and with the internet set to Never in Settings it does not ask. Your video files are only read, never renamed, moved or changed. Only Delete and Tidy change them, and only when you ask for it: Delete uses the Recycle Bin, right away or on a later day you picked, and Tidy can be undone.
 
 ## Download
 
@@ -43,6 +43,9 @@ The file is not signed, so Windows may show a warning the first time. What chang
 
 - **Finds the right title from messy file names**, using the name, the year and the real length of the video. When it isn't sure, it asks instead of guessing.
 - **As many folders as you like**, also on other drives. What is on a drive that isn't plugged in stays in your library.
+- **Directors and actors** on every page, with a photo of the director. Press a name to see everything from that person, or search and filter by director, actor, country or year.
+- **Real posters with any AI** (optional): when a poster, a banner or a fact is missing or wrong, ABA writes the question, any AI that can search the web answers it, and ABA checks the pictures before it uses them.
+- **Full screen for the whole app**, for a big TV. The taskbar and the window buttons go away.
 - **Plays with VLC inside its own window**: subtitles, audio tracks, speed, sleep timer, pictures on the timeline, an episode viewer, and volume up to 200%.
 - **Pops the video out** into a small window that stays on top while you do something else.
 - **Shows downloads as they come in**, with how far each one is, and never takes a half-finished file for a whole one.

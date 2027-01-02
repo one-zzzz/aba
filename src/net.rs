@@ -8,6 +8,8 @@ pub const CINE: &str = "https://v3-cinemeta.strem.io";
 pub static OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn off() -> bool { OFF.load(std::sync::atomic::Ordering::SeqCst) }
 pub fn bytes(u: &str) -> Result<Vec<u8>, String> { if off() { return Err("The internet is turned off in Settings".into()) } for n in 0..2 { match WEB.get(u).call() { Ok(mut r) => return r.body_mut().with_config().limit(60 << 20).read_to_vec().map_err(|e| e.to_string()), Err(ureq::Error::StatusCode(c)) if c < 500 => return Err(format!("{c}")), Err(e) if n == 1 => return Err(e.to_string()), _ => std::thread::sleep(Duration::from_millis(500)) } } Err("no answer".into()) }
+const WHO: &str = concat!("ABA/", env!("CARGO_PKG_VERSION"), " (https://github.com/one-zzzz/aba)");
+pub fn wiki(u: &str) -> Result<Vec<u8>, String> { if off() { return Err("The internet is turned off in Settings".into()) } let mut r = WEB.get(u).header("User-Agent", WHO).call().map_err(|e| match e { ureq::Error::StatusCode(c) => c.to_string(), e => e.to_string() })?; r.body_mut().with_config().limit(20 << 20).read_to_vec().map_err(|e| e.to_string()) }
 pub fn get(u: &str) -> Result<Value, String> { serde_json::from_slice(&bytes(u)?).map_err(|e| e.to_string()) }
 pub fn get_with(u: &str, k: &str, v: &str) -> Result<Value, String> { WEB.get(u).header(k, v).call().map_err(|e| match e { ureq::Error::StatusCode(c) => c.to_string(), e => e.to_string() })?.body_mut().read_json().map_err(|e| e.to_string()) }
 pub fn post(u: &str, head: &[(&str, &str)], body: &Value) -> Result<Value, String> { if off() { return Err("The internet is turned off in Settings".into()) } let mut r = WEB.post(u).config().http_status_as_error(false).timeout_global(Some(Duration::from_secs(60))).build(); for (k, v) in head { r = r.header(*k, *v) } let mut a = r.send_json(body).map_err(|e| e.to_string())?; let ok = a.status().is_success(); let s = a.status().as_u16(); let v: Value = a.body_mut().read_json().map_err(|e| e.to_string())?; if ok { Ok(v) } else { Err(format!("{s} {}", v["error"]["message"].as_str().unwrap_or(""))) } }
@@ -56,7 +58,7 @@ pub fn card(kind: &str, x: &Value) -> Value {
     let tm = x["moviedb_id"].as_u64().map(|n| n.to_string()).or(x["moviedb_id"].as_str().map(str::to_string));
     let mut t = json!({"id": x["id"].as_str().or(x["imdb_id"].as_str()), "t": x["name"], "y": year(x), "k": kind, "r": x["imdbRating"].as_str().and_then(|s| s.parse::<f64>().ok()), "m": minutes(x), "g": g, "d": x["description"].as_str().filter(|d| { let l = d.to_lowercase(); !(l.starts_with("plot unknown") || l.starts_with("plot is unknown") || l.starts_with("plot kept under") || l == "n/a") }).unwrap_or(""), "rel": x["released"].as_str().map(|s| &s[..s.len().min(10)]), "tr": tr, "tm": tm});
     if kind == "show" { let mut s = HashSet::new(); let eps: Vec<Value> = x["videos"].as_array().map(|v| v.iter().filter_map(|e| { let n = e["season"].as_u64()?; if n == 0 { return None } s.insert(n); Some(json!({"s": n, "e": e["episode"].as_u64().or(e["number"].as_u64())?, "t": e["name"].as_str().or(e["title"].as_str()).unwrap_or(""), "d": e["overview"].as_str().or(e["description"].as_str()).unwrap_or(""), "th": e["thumbnail"], "a": e["released"].as_str().or(e["firstAired"].as_str()).unwrap_or("")})) }).collect()).unwrap_or_default(); t["seasons"] = json!(s.len()); t["eps"] = json!(eps) }
-    t
+    crate::people::facts(x, &mut t); t
 }
 
 /// The moment Wikidata may be asked again, in seconds since 1970. Kept in the database between starts.
@@ -72,7 +74,7 @@ fn sparql(q: &str) -> Result<Vec<Value>, String> {
     std::thread::sleep(Duration::from_secs(wiki_wait() as u64));
     let u = format!("https://query.wikidata.org/sparql?format=json&query={}", enc(q));
     WIKI_AFTER.store(crate::store::now() + 62, SeqCst);
-    let mut r = WEB.get(&u).config().http_status_as_error(false).timeout_global(Some(Duration::from_secs(60))).build().call().map_err(|e| e.to_string())?;
+    let mut r = WEB.get(&u).header("User-Agent", WHO).config().http_status_as_error(false).timeout_global(Some(Duration::from_secs(60))).build().call().map_err(|e| e.to_string())?;
     if !r.status().is_success() {
         let w = r.headers().get("retry-after").and_then(|h| h.to_str().ok()).and_then(|h| h.parse::<i64>().ok()).unwrap_or(300).clamp(62, 6 * 3600);
         WIKI_AFTER.store(crate::store::now() + w + 5, SeqCst);
@@ -109,6 +111,11 @@ pub fn collections(ids: &[String]) -> Result<Series, String> {
     let size = |s: &str| films.iter().filter(|f| f.0 == s).count(); let mut out: HashMap<String, (String, String)> = HashMap::new();
     for (i, s) in of { let n = size(&s); if !(2..=30).contains(&n) { continue } if out.get(&i).is_none_or(|o| size(&o.0) > n) { out.insert(i, (s.clone(), names[&s].clone())); } }
     let used: HashSet<String> = out.values().map(|v| v.0.clone()).collect(); Ok((out, films.into_iter().filter(|f| used.contains(&f.0)).collect()))
+}
+pub fn directors(ids: &[String]) -> Result<Vec<(String, String)>, String> {
+    let v = ids.iter().map(|i| format!("\"{i}\"")).collect::<Vec<_>>().join(" ");
+    let r = sparql(&format!("SELECT DISTINCT ?l ?p WHERE {{ VALUES ?i {{ {v} }} ?m wdt:P345 ?i; wdt:P57 ?d. ?d wdt:P18 ?p; rdfs:label ?l. FILTER(LANG(?l) IN (\"en\", \"mul\")) }}"))?;
+    Ok(r.iter().map(|b| (cell(b, "l"), cell(b, "p"))).collect())
 }
 #[cfg(test)] mod tests { use super::*;
     /// Uses the internet: cargo test -- --ignored

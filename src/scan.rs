@@ -55,7 +55,7 @@ pub fn look(s: &Store) -> Vec<Value> { s.files().into_iter().filter(|f| f.state 
 
 pub fn entitle(app: &AppHandle, kind: &str, meta: &Value, rel: &str) -> Option<Value> {
     let st = app.state::<App>(); let s = &st.store; let mut t = net::card(kind, meta); let id = t["id"].as_str().unwrap_or("").to_string(); if id.is_empty() { return None }
-    let old = s.title(&id); if let Some(c) = old.as_ref().and_then(|o| o.get("c")).filter(|c| !c.is_null()) { t["c"] = c.clone(); t["cn"] = old.as_ref().unwrap()["cn"].clone() }
+    crate::fix::dress(s, &id, &mut t); let old = s.title(&id); if let Some(c) = old.as_ref().and_then(|o| o.get("c")).filter(|c| !c.is_null()) { t["c"] = c.clone(); t["cn"] = old.as_ref().unwrap()["cn"].clone() }
     t["art"] = match old.as_ref().map(|o| o["art"].clone()).filter(|a| !a.is_null() && art::path(&st.art, &id, "poster").exists()) { Some(a) => a, None => { let a = art::make(&st.art, &id); art::picked(&st.art, &id); a } };
     let p = PathBuf::from(s.kv("folder").unwrap_or_default()).join(rel); let made = std::fs::metadata(p).and_then(|m| m.created()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or_else(now); t["add"] = json!(made.max(old.as_ref().and_then(|o| o["add"].as_i64()).unwrap_or(0))); s.put_title(&id, &t); Some(t)
 }
@@ -112,7 +112,7 @@ pub fn heal(app: &AppHandle, id: &str, k: &str) {
     });
 }
 
-fn pool<T: Sync>(v: &[T], n: usize, f: impl Fn(&T) + Sync) { let i = AtomicUsize::new(0); std::thread::scope(|s| for _ in 0..n.min(v.len()) { s.spawn(|| while let Some(x) = v.get(i.fetch_add(1, Ordering::Relaxed)) { f(x) }); }) }
+pub fn pool<T: Sync>(v: &[T], n: usize, f: impl Fn(&T) + Sync) { let i = AtomicUsize::new(0); std::thread::scope(|s| for _ in 0..n.min(v.len()) { s.spawn(|| while let Some(x) = v.get(i.fetch_add(1, Ordering::Relaxed)) { f(x) }); }) }
 /// Before a file's row goes: where it was stopped, for the copy that takes its place, and what was decided about it, for when it comes back.
 pub fn remember(s: &Store, f: &FileRow) {
     s.kv_set(&format!("was:{}", f.path), &json!({"size": f.size, "state": f.state, "id": f.id}).to_string()); let Some(id) = &f.id else { return }; let Some(w) = s.watch().get(&f.path).copied().filter(|w| w.0 > 0.) else { return };
