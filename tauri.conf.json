@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ABA",
-  "version": "1.21.0",
+  "version": "1.21.2",
   "identifier": "app.aba.library",
   "build": { "frontendDist": "ui" },
-  "app": { "withGlobalTauri": true, "windows": [], "security": { "csp": null } },
+  "app": { "withGlobalTauri": true, "windows": [], "security": { "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' http://art.localhost blob: data:; media-src http://art.localhost blob:; connect-src ipc: http://ipc.localhost http://art.localhost https://v3-cinemeta.strem.io; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'", "dangerousDisableAssetCspModification": ["style-src"] } },
   "bundle": { "active": true, "targets": ["nsis"], "icon": ["icons/icon.ico", "icons/icon.png"], "windows": { "nsis": { "installMode": "currentUser" } } }
 }

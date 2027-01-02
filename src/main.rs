@@ -37,7 +37,7 @@ fn key_end(k: &str) -> String { let n = k.chars().count(); if n < 20 { String::n
 #[tauri::command(async)] fn sub_online(app: AppHandle, path: String, lang: String, skip: Vec<String>) -> Result<Value, String> { subs::online(&app, &path, &lang, &skip) }
 #[tauri::command(async)] fn copy_text(text: String) { let t: String = text.chars().take(5000).collect(); if std::env::var_os("ABA_TEST").is_some() { let _ = std::fs::write(data_dir().join("clip.txt"), t); } else { ai::set_clip(&t) } }
 /// Opens Windows Explorer with the file selected. The file itself is not touched.
-#[tauri::command(async)] fn reveal(s: St, path: String) -> Result<(), String> { use std::os::windows::process::CommandExt; let p = PathBuf::from(s.store.kv("folder").unwrap_or_default()).join(path); if !p.is_file() { return Err("That file isn't there. Is the drive connected?".into()) } if std::env::var_os("ABA_TEST").is_none() { let _ = std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", p.display())).spawn(); } Ok(()) }
+#[tauri::command(async)] fn reveal(s: St, path: String) -> Result<(), String> { use std::os::windows::process::CommandExt; let p = PathBuf::from(s.store.kv("folder").unwrap_or_default()).join(path); if !p.is_file() { return Err("That file isn't there. Is the drive connected?".into()) } if std::env::var_os("ABA_TEST").is_none() { let _ = std::process::Command::new(crate::open::tool("explorer.exe")).raw_arg(format!("/select,\"{}\"", p.display())).spawn(); } Ok(()) }
 #[tauri::command(async)] fn small(app: AppHandle, on: bool, ratio: f64, away: bool) -> Result<Value, String> { small::set(&app, on, ratio, away) }
 #[tauri::command(async)] fn tidy_plan(app: AppHandle) -> Result<Value, String> { tidy::plan(&app) }
 #[tauri::command(async)] fn tidy_go(app: AppHandle, ids: Vec<String>) -> Result<Value, String> { tidy::go(&app, &ids) }
@@ -121,6 +121,7 @@ fn show_once(app: &AppHandle) {
 }
 #[tauri::command] fn shown(app: AppHandle) { show_once(&app) }
 fn main() {
+    unsafe { use windows_sys::Win32::System::LibraryLoader::{SetDefaultDllDirectories, SetDllDirectoryW, LOAD_LIBRARY_SEARCH_SYSTEM32, LOAD_LIBRARY_SEARCH_USER_DIRS}; SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_USER_DIRS); SetDllDirectoryW(windows_sys::core::w!("")); }
     update::settle();
     *open::FIRST.lock().unwrap() = open::wanted(&std::env::args().collect::<Vec<_>>());
     let dir = data_dir(); let _ = std::fs::create_dir_all(dir.join("art").join("live")); let store = match store::Store::open(&moved::file(&dir)) { Ok(s) => s, Err(e) => { rfd::MessageDialog::new().set_title("ABA").set_level(rfd::MessageLevel::Error).set_description(format!("ABA can't open its own data in\n{}\n\n{e}\n\nYour movies are not affected.", dir.display())).show(); return } }; if store.kv("folder").is_none() { if let Ok(f) = std::env::var("ABA_FOLDER") { store.kv_set("folder", &f) } }

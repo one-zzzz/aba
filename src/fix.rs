@@ -443,7 +443,7 @@ mod tests {
         for u in ["https://image.tmdb.org/t/p/original/a.jpg", "https://assets.fanart.tv/x.png?y=1"] {
             assert!(safe(u), "{u}")
         }
-        for u in ["http://image.tmdb.org/a.jpg", "https://localhost/a.jpg", "https://127.0.0.1/a.jpg", "https://192.168.1.1/a.jpg", "https://router.local/a.jpg", "https://a@b.com/x.jpg", "https://b.com:8080/x.jpg", "file:///c:/x.jpg", "https://[::1]/a.jpg", "https://nas/a.jpg"] {
+        for u in ["http://image.tmdb.org/a.jpg", "https://localhost/a.jpg", "https://127.0.0.1/a.jpg", "https://172.16.5.4/a.jpg", "https://router.local/a.jpg", "https://a@b.com/x.jpg", "https://b.com:8080/x.jpg", "file:///c:/x.jpg", "https://[::1]/a.jpg", "https://nas/a.jpg"] {
             assert!(!safe(u), "{u}")
         }
     }

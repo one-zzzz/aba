@@ -9,6 +9,7 @@ pub fn read(b: &[u8], want: impl Fn(&str) -> bool) -> Vec<(String, Vec<u8>)> {
     let mut out = vec![];
     let Some(end) = (0..=b.len().saturating_sub(22)).rev().take(66_000).find(|&i| b[i..].starts_with(b"PK\x05\x06")) else { return out };
     let (Some(count), Some(mut o)) = (n16(b, end + 10), n32(b, end + 16)) else { return out };
+    let mut left = 512usize << 20;
     for _ in 0..count.min(5000) {
         if !b.get(o..).is_some_and(|x| x.starts_with(b"PK\x01\x02")) { break }
         let (Some(how), Some(packed), Some(nl), Some(xl), Some(cl), Some(at)) = (n16(b, o + 10), n32(b, o + 20), n16(b, o + 28), n16(b, o + 30), n16(b, o + 32), n32(b, o + 42)) else { break };
@@ -23,6 +24,8 @@ pub fn read(b: &[u8], want: impl Fn(&str) -> bool) -> Vec<(String, Vec<u8>)> {
             8 => { let mut v = vec![]; if flate2::read::DeflateDecoder::new(raw).take(64 << 20).read_to_end(&mut v).is_err() { continue } v }
             _ => continue,
         };
+        if data.len() > left { break }
+        left -= data.len();
         out.push((name, data));
     }
     out

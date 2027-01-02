@@ -9,6 +9,11 @@ pub static OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 pub fn off() -> bool { OFF.load(std::sync::atomic::Ordering::SeqCst) }
 pub fn bytes(u: &str) -> Result<Vec<u8>, String> { if off() { return Err("The internet is turned off in Settings".into()) } for n in 0..2 { match WEB.get(u).call() { Ok(mut r) => return r.body_mut().with_config().limit(60 << 20).read_to_vec().map_err(|e| e.to_string()), Err(ureq::Error::StatusCode(c)) if c < 500 => return Err(format!("{c}")), Err(e) if n == 1 => return Err(e.to_string()), _ => std::thread::sleep(Duration::from_millis(500)) } } Err("no answer".into()) }
 const WHO: &str = concat!("ABA/", env!("CARGO_PKG_VERSION"), " (https://github.com/one-zzzz/aba)");
+pub fn ordinary(u: &str) -> bool {
+    let Some(r) = u.strip_prefix("https://").or_else(|| u.strip_prefix("http://")) else { return false };
+    let host = r.split(['/', '?', '#']).next().unwrap_or("").to_lowercase(); let last = host.rsplit('.').next().unwrap_or("");
+    host.contains('.') && host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.') && last.len() > 1 && last.bytes().all(|b| b.is_ascii_alphabetic()) && !["local", "localhost", "lan", "internal", "home", "corp", "arpa"].contains(&last)
+}
 pub fn wiki(u: &str) -> Result<Vec<u8>, String> { if off() { return Err("The internet is turned off in Settings".into()) } let mut r = WEB.get(u).header("User-Agent", WHO).call().map_err(|e| match e { ureq::Error::StatusCode(c) => c.to_string(), e => e.to_string() })?; r.body_mut().with_config().limit(20 << 20).read_to_vec().map_err(|e| e.to_string()) }
 pub fn get(u: &str) -> Result<Value, String> { serde_json::from_slice(&bytes(u)?).map_err(|e| e.to_string()) }
 pub fn get_with(u: &str, k: &str, v: &str) -> Result<Value, String> { WEB.get(u).header(k, v).call().map_err(|e| match e { ureq::Error::StatusCode(c) => c.to_string(), e => e.to_string() })?.body_mut().read_json().map_err(|e| e.to_string()) }
@@ -120,6 +125,10 @@ pub fn directors(ids: &[String]) -> Result<Vec<(String, String)>, String> {
     Ok(r.iter().map(|b| (cell(b, "l"), cell(b, "p"))).collect())
 }
 #[cfg(test)] mod tests { use super::*;
+    #[test] fn only_ordinary_addresses() {
+        for u in ["https://image.tmdb.org/a.jpg", "http://episodes.metahub.space/tt1/1/1/w780.jpg", "https://subs5.strem.io/en/download/x?y=1"] { assert!(ordinary(u), "{u}") }
+        for u in ["http://localhost/a", "http://127.0.0.1/a", "http://172.16.5.4/a", "https://router.local/a", "https://a@b.com/x", "https://b.com:8080/x", "file:///c:/x", "http://[::1]/a", "http://nas/a", "ftp://a.com/x", "http://2130706433/"] { assert!(!ordinary(u), "{u}") }
+    }
     /// Uses the internet: cargo test -- --ignored
     #[test] #[ignore] fn finds_collections() { let (c, m) = collections(&["tt0088763".into(), "tt0468569".into(), "tt1431045".into(), "tt0330373".into()]).unwrap(); println!("{c:?} {}", m.len()); assert_eq!(c["tt0088763"].1, "Back to the Future"); assert_eq!(c["tt0330373"].1, "Harry Potter"); assert!(m.len() > 14); }
 }

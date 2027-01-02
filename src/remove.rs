@@ -20,7 +20,7 @@ pub fn locate(s: &Store, id: &str) -> Result<String, String> {
     while !v.iter().all(|p| p.starts_with(&top)) && !roots::edge(&all, &top) && top.pop() {}
     let (arg, shown) = if v.len() == 1 || roots::edge(&all, &top) { (format!("/select,\"{}\"", first.display()), first) } else { (format!("\"{}\"", top.display()), top) };
     if std::env::var_os("ABA_TEST").is_none() {
-        std::process::Command::new("explorer.exe").raw_arg(arg).spawn().map_err(|e| e.to_string())?;
+        std::process::Command::new(crate::open::tool("explorer.exe")).raw_arg(arg).spawn().map_err(|e| e.to_string())?;
     }
     Ok(shown.to_string_lossy().into_owned())
 }

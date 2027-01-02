@@ -85,7 +85,7 @@ pub fn send(csv: &str) -> Result<(), String> {
     let p = crate::data_dir().join("Watched in ABA.csv");
     std::fs::write(&p, csv).map_err(|_| "Close 'Watched in ABA.csv' first, then press Send again")?;
     crate::ai::open("https://letterboxd.com/import/");
-    if std::env::var_os("ABA_TEST").is_none() { use std::os::windows::process::CommandExt; let _ = std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", p.display())).spawn(); }
+    if std::env::var_os("ABA_TEST").is_none() { use std::os::windows::process::CommandExt; let _ = std::process::Command::new(crate::open::tool("explorer.exe")).raw_arg(format!("/select,\"{}\"", p.display())).spawn(); }
     Ok(())
 }
 

@@ -3,6 +3,13 @@ use serde_json::{json, Value};
 use std::{io::{Read, Write}, path::{Path, PathBuf}, sync::Mutex};
 use tauri::{AppHandle, Emitter, Manager};
 
+pub fn tool(n: &str) -> PathBuf {
+    use windows_sys::Win32::System::SystemInformation::{GetSystemDirectoryW, GetWindowsDirectoryW};
+    let mut b = [0u16; 300];
+    let z = unsafe { if n == "explorer.exe" { GetWindowsDirectoryW(b.as_mut_ptr(), 300) } else { GetSystemDirectoryW(b.as_mut_ptr(), 300) } } as usize;
+    PathBuf::from(String::from_utf16_lossy(&b[..z.min(300)])).join(n)
+}
+
 pub static FIRST: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn wanted(args: &[String]) -> Option<String> {
@@ -26,7 +33,7 @@ pub fn register(on: bool) -> Result<(), String> {
     let key = r"HKCU\Software\Classes\Applications\ABA.exe";
     let run = |a: &[&str]| {
         use std::os::windows::process::CommandExt;
-        std::process::Command::new("reg.exe").args(a).creation_flags(0x0800_0000).output().map_err(|e| e.to_string()).and_then(|o| if o.status.success() { Ok(()) } else { Err("Windows didn't allow it".to_string()) })
+        std::process::Command::new(tool("reg.exe")).args(a).creation_flags(0x0800_0000).output().map_err(|e| e.to_string()).and_then(|o| if o.status.success() { Ok(()) } else { Err("Windows didn't allow it".to_string()) })
     };
     let _ = run(&["delete", crate::moved::OLD_KEY, "/f"]);
     if !on {
@@ -42,7 +49,7 @@ pub fn register(on: bool) -> Result<(), String> {
 
 pub fn taken_over() {
     use std::os::windows::process::CommandExt;
-    if std::process::Command::new("reg.exe").args(["query", crate::moved::OLD_KEY]).creation_flags(0x0800_0000).output().is_ok_and(|o| o.status.success()) {
+    if std::process::Command::new(tool("reg.exe")).args(["query", crate::moved::OLD_KEY]).creation_flags(0x0800_0000).output().is_ok_and(|o| o.status.success()) {
         let _ = register(true);
     }
 }

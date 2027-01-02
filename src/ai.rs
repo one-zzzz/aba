@@ -39,7 +39,7 @@ pub fn ask(app: AppHandle, path: String) {
         let spent = match &first { Some(Err(e)) => e.contains("used up") || e.contains("did not answer"), _ => false };
         let r = match first {
             Some(r) if !spent => r,
-            _ => { let q = question(&f, true); set_clip(&q); let app_link = Command::new("reg").creation_flags(HIDE).args(["query", "HKCR\\claude\\shell\\open\\command"]).output().is_ok_and(|o| o.status.success()); open(&format!("{}{}", if app_link { "claude://claude.ai/new?q=" } else { "https://claude.ai/new?q=" }, net::enc(&q)));
+            _ => { let q = question(&f, true); set_clip(&q); let app_link = Command::new(crate::open::tool("reg.exe")).creation_flags(HIDE).args(["query", "HKCR\\claude\\shell\\open\\command"]).output().is_ok_and(|o| o.status.success()); open(&format!("{}{}", if app_link { "claude://claude.ai/new?q=" } else { "https://claude.ai/new?q=" }, net::enc(&q)));
                 tell(json!({"s": "copy", "by": "Claude", "spent": spent})); let (t0, mut seq) = (Instant::now(), clip_seq()); loop { if TURN.load(Ordering::SeqCst) != turn { return } if t0.elapsed() > Duration::from_secs(600) { break Err("No answer was copied".to_string()) } std::thread::sleep(Duration::from_millis(400)); let n = clip_seq(); if n != seq { let Some(text) = get_clip() else { continue }; seq = n; if let Some(v) = answer(&text).filter(|v| v["imdb_id"] != "tt0000000") { break Ok(v) } } } }
         };
         match r { Err(e) => tell(json!({"s": "fail", "msg": e})), Ok(v) => { tell(json!({"s": "read"})); match use_answer(&app, &path, &v) { Ok(m) => tell(m), Err(e) => tell(json!({"s": "fail", "msg": e})) } } }

@@ -15,7 +15,7 @@ const NEWS=[
 {v:'1.21',d:'January 2027',n:[
   ['near','Uses what is beside your videos','Many people already have posters, banners and .nfo files from Kodi, Jellyfin or Emby. ABA takes those first now, for movies, shows and single episodes, and looks online only for what is missing. It reads them and never changes them.','Open the setting'],
   ['twin','The right one of two with the same name','Two movies can share a name and a year. ABA used to trust the length alone, and now it takes the better known one when both lengths fit. An .nfo file always decides.','']],
- f:['What you chose by hand stays, also when a file beside the video says something else','Tidy and Delete take the pictures that belong to a video along with it']},
+ f:['Safer: a bad file in the same folder as ABA.exe is never loaded with it, and only ABA itself can run in its window','What you chose by hand stays, also when a file beside the video says something else','Tidy and Delete take the pictures that belong to a video along with it']},
 {v:'1.20',s:['Full screen for the whole app, with a button between Search and Settings','Directors and actors, in search and filters too','Real posters with any AI','A bell for updates'],d:'January 2027',n:[
   ['full','Full screen for the whole app','A new button between Search and Settings. The taskbar goes away, and so do minimize, resize and close until your mouse goes to that corner. Press it again to go back.','Try it'],
   ['rows','New movies and new shows apart','Recently added is two rows on Home now, one for movies and one for shows. Settings, Home can put them back together.','Show me'],

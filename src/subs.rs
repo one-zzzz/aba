@@ -264,7 +264,7 @@ pub fn list(app: &AppHandle, rel: &str) -> Value {
 pub fn text(app: &AppHandle, rel: &str, key: &str) -> Result<Vec<Cue>, String> {
     let (p, root) = full(app, rel);
     if let Some(n) = key.strip_prefix("m:") { return Mkv::open(&p).and_then(|mut m| m.read(n.parse().ok()?)).ok_or("These subtitles can't be read as text".into()) }
-    let f = match key.split_at_checked(2) { Some(("f:", r)) => root.join(r), Some(("d:", r)) if !r.contains(['/', '\\', ':']) => home().join(r), _ => return Err("Unknown subtitles".into()) };
+    let f = match key.split_at_checked(2) { Some(("f:", r)) if !r.split(['/', '\\']).any(|x| x == "..") && (!Path::new(r).is_absolute() || beside(&p, &home()).iter().any(|(f, _)| f == Path::new(r))) => root.join(r), Some(("d:", r)) if !r.contains(['/', '\\', ':']) => home().join(r), _ => return Err("Unknown subtitles".into()) };
     let e = ext(&f);
     if !EXT.contains(&e.as_str()) || std::fs::metadata(&f).map(|m| m.len()).unwrap_or(u64::MAX) > 20 << 20 { return Err("That isn't a subtitle file".into()) }
     let stem = f.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default(); let parts: Vec<&str> = stem.split(['.', '_', '-', ' ']).collect(); let l = parts.iter().rev().filter(|x| x.len() == 3).find_map(|x| lang(x)).or_else(|| parts.last().and_then(|x| lang(x))).or_else(|| LANG.iter().map(|x| x.0).find(|x| stem.contains(&x.to_lowercase())));
@@ -324,7 +324,7 @@ pub fn online(app: &AppHandle, rel: &str, want: &str, skip: &[String]) -> Result
     }).collect();
     a.sort_by_key(|x| std::cmp::Reverse(x.0));
     for (_, sid, code, url) in a.into_iter().take(6) {
-        let Ok(b) = net::bytes(&url) else { continue };
+        let Some(b) = Some(&url).filter(|u| net::ordinary(u)).and_then(|u| net::bytes(u).ok()) else { continue };
         let c = parse(&decode(&b), "srt");
         // a file for another cut or another episode ends far too early or too late
         let end = c.last().map_or(0., |x| x.1);

@@ -178,7 +178,7 @@ fn facts(r: &Tag) -> Value {
     put("id", json!(id));
     put("tm", json!(tmdb.chars().take_while(char::is_ascii_digit).collect::<String>()));
     put("t", json!(clean(&r.get("title"), 200)));
-    let day = [r.get("premiered"), r.get("releasedate"), r.get("aired")].into_iter().find(|x| x.len() >= 10 && x.as_bytes()[4] == b'-' && x[..4].bytes().all(|b| b.is_ascii_digit())).map(|x| x[..10].to_string());
+    let day = [r.get("premiered"), r.get("releasedate"), r.get("aired")].into_iter().find_map(|x| x.get(..10).filter(|d| d.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() })).map(String::from));
     let y = r.get("year").parse::<i64>().ok().or_else(|| day.as_ref().and_then(|d| d[..4].parse().ok())).filter(|y| (1888..2100).contains(y));
     put("y", json!(y));
     put("rel", json!(day));
@@ -374,6 +374,9 @@ pub struct Hint {
     info: Value,
 }
 pub fn hint(l: &Look, v: &[FileRow], kind: &str) -> Option<Hint> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| hint1(l, v, kind))).ok().flatten()
+}
+fn hint1(l: &Look, v: &[FileRow], kind: &str) -> Option<Hint> {
     let r: Vec<&FileRow> = v.iter().collect();
     let n = if kind == "show" { l.show(&r) } else { l.movie(&r) };
     let f = nfo(&n.nfo?, if kind == "show" { &["tvshow"] } else { &["movie"] })?;
@@ -597,7 +600,7 @@ pub fn sync(app: &AppHandle, away: &dyn Fn(&str) -> bool) {
     let total = todo.len();
     let done = std::sync::atomic::AtomicUsize::new(0);
     let keep1 = Mutex::new(std::mem::take(&mut keep));
-    scan::pool(&todo, 4, |(id, show, n)| {
+    scan::pool(&todo, 4, |(id, show, n)| { let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let kind = if *show { "show" } else { "movie" };
         let mut x = told(n, kind);
         let mut id = id.clone();
@@ -609,8 +612,8 @@ pub fn sync(app: &AppHandle, away: &dyn Fn(&str) -> bool) {
             }
             if let Some(m) = m.ok().filter(|m| m["name"].is_string()) {
                 let was = id.clone();
-                keep1.lock().unwrap().insert(i.to_string(), x.clone());
-                s.kv_set(KEY, &json!(*keep1.lock().unwrap()).to_string());
+                keep1.lock().unwrap_or_else(|e| e.into_inner()).insert(i.to_string(), x.clone());
+                s.kv_set(KEY, &json!(*keep1.lock().unwrap_or_else(|e| e.into_inner())).to_string());
                 tell(i, &x);
                 for f in &by[&was] {
                     let mut f = (*f).clone();
@@ -623,11 +626,11 @@ pub fn sync(app: &AppHandle, away: &dyn Fn(&str) -> bool) {
         if x["info"]["id"].as_str().is_some_and(|i| i != id) {
             x = json!({"sig": n.sig, "hand": 1})
         }
-        let old = keep1.lock().unwrap().insert(id.clone(), x.clone()).unwrap_or(Value::Null);
+        let old = keep1.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), x.clone()).unwrap_or(Value::Null);
         tell(&id, &x);
         if x["info"].as_object().is_none_or(|i| i.is_empty()) && old["info"].as_object().is_some_and(|i| !i.is_empty()) {
             let Ok(m) = net::meta(kind, &id) else { return };
-            s.kv_set(KEY, &json!(*keep1.lock().unwrap()).to_string());
+            s.kv_set(KEY, &json!(*keep1.lock().unwrap_or_else(|e| e.into_inner())).to_string());
             scan::entitle(app, kind, &m, &by[&id][0].path);
         }
         if let Some(mut t) = s.title(&id) {
@@ -666,8 +669,8 @@ pub fn sync(app: &AppHandle, away: &dyn Fn(&str) -> bool) {
         if total > 9 && (d % 5 == 0 || d == total) {
             let _ = app.emit("scan", json!({"on": true, "msg": "Reading the files beside your videos", "done": d, "all": total}));
         }
-    });
-    let mut keep = keep1.into_inner().unwrap();
+    })); });
+    let mut keep = keep1.into_inner().unwrap_or_else(|e| e.into_inner());
     keep.retain(|i, x| x["sig"] != "" && (by.contains_key(i) || s.files().iter().any(|f| f.id.as_ref() == Some(i))));
     s.kv_set(KEY, &json!(keep).to_string());
 }
@@ -706,6 +709,8 @@ mod tests {
         assert_eq!(imdb_in("see https://www.imdb.com/title/tt0133093/?ref_=x"), Some("tt0133093".into()));
         assert!(imdb_in("attt0133093 tt123 tt0133093x").is_none());
         assert!(parse("<<<>>><a><b></a></c>&&&#xZZ;").kids.len() < 9);
+        assert!(one("<movie><title>A</title><premiered>2010-06-1\u{e9}8</premiered></movie>")["rel"].is_null());
+        assert!(one("<movie><title>A</title><aired>2010-<b>x</aired></movie>")["rel"].is_null());
     }
     fn lay(n: &str, f: &[(&str, &[u8])]) -> PathBuf {
         let d = std::env::temp_dir().join(format!("aba-near-{n}-{}", std::process::id()));

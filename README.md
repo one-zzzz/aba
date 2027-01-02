@@ -14,7 +14,7 @@ There is no account, no server and no subscription. Names and pictures are fetch
 
 **[Download ABA for Windows](https://github.com/one-zzzz/aba/releases/latest/download/ABA.exe)**, open it and choose your movie folder. There is nothing to install apart from [VLC](#what-you-need).
 
-The file is not signed, so Windows may show a warning the first time. What changed in each version is on the [releases page](https://github.com/one-zzzz/aba/releases).
+The file is not signed, so Windows may show a warning the first time. Every version is built from this code, and GitHub shows the checksum of each file on the releases page. What changed in each version is on the [releases page](https://github.com/one-zzzz/aba/releases).
 
 ## Screenshots
 
@@ -67,6 +67,17 @@ The file is not signed, so Windows may show a warning the first time. What chang
 - **Letterboxd**: films from your public diary are ticked as watched.
 - **Four themes**, several fonts, and settings for nearly everything.
 - **Check with AI** (optional): asks Gemini with your own free key, or opens Claude with the question already written, when a file can't be recognized.
+
+## Privacy
+
+ABA has no server of its own, no account and no statistics, and nothing can connect to it from outside. To find names, pictures and subtitles it asks these services, and like every website they see the address you connect from:
+
+- Cinemeta and Metahub get the title or its number. Wikidata and Wikimedia Commons get numbers of titles, for collections and photos of directors.
+- OpenSubtitles, TheIntroDB and IntroDB get the number of a title or episode when subtitles or theme song times are looked up.
+- TMDB's picture server sends posters for titles in a list you import. GitHub is asked for a newer version.
+- Only if you use them: Letterboxd gets your member name there, Gemini gets a file name with its length and year, the Internet Archive gets a title, and Discord shows what you watch.
+
+ABA never sends file paths, your ticks or where you stopped. Settings, Internet, Use the internet: Never stops all of it. The window itself is Microsoft's WebView2, which talks to Microsoft the way Edge does.
 
 ## What you need
 
