@@ -60,9 +60,9 @@ fn beside(root: &Path, rel: &str) -> Vec<(String, String)> {
             return None;
         }
         let low = f.to_lowercase();
-        let rest = low.strip_prefix(&stem).filter(|r| r.starts_with('.') && !other.iter().any(|o| low.starts_with(o)))?;
+        let rest = low.strip_prefix(&stem).filter(|r| crate::local::belongs(r) && !other.iter().any(|o| crate::local::of(&low, o)))?;
         let ext = rest.rsplit('.').next().unwrap_or("");
-        ["srt", "sub", "idx", "ass", "ssa", "vtt", "sup", "smi", "nfo"].contains(&ext).then(|| (join(d, &f), f[f.len() - rest.len()..].to_string()))
+        ["srt", "sub", "idx", "ass", "ssa", "vtt", "sup", "smi", "nfo", "jpg", "jpeg", "png", "webp"].contains(&ext).then(|| (join(d, &f), f[f.len() - rest.len()..].to_string()))
     }).collect()
 }
 
@@ -492,6 +492,15 @@ mod tests {
         std::fs::write(r.join("Loose.2001.4K.srt"), "x").unwrap();
         assert_eq!(beside(&r, "Loose.2001.mp4").len(), 1);
         assert_eq!(beside(&r, "Loose.2001.4K.mp4").len(), 1);
+        for f in ["Loose.2001-poster.jpg", "Loose.2001.nfo", "Loose.2001.4K-poster.jpg", "Loose.2001.4K-fanart.png", "Loose.2001-posters.jpg", "poster.jpg"] {
+            std::fs::write(r.join(f), "x").unwrap();
+        }
+        let n = |p: &str| { let mut v: Vec<String> = beside(&r, p).into_iter().map(|x| x.1).collect(); v.sort(); v };
+        assert_eq!(n("Loose.2001.mp4"), ["-poster.jpg", ".nfo", ".srt"]);
+        assert_eq!(n("Loose.2001.4K.mp4"), ["-fanart.png", "-poster.jpg", ".srt"]);
+        for f in ["Loose.2001-poster.jpg", "Loose.2001.nfo", "Loose.2001.4K-poster.jpg", "Loose.2001.4K-fanart.png", "Loose.2001-posters.jpg", "poster.jpg", "Loose.2001.4K.mp4", "Loose.2001.4K.srt"] {
+            let _ = std::fs::remove_file(r.join(f));
+        }
         assert_eq!(s, [("Loose.2001.srt".to_string(), r"Loose (2001)\Loose (2001).srt".to_string()), ("Loose.2001.mp4".to_string(), r"Loose (2001)\Loose (2001).mp4".to_string())]);
     }
 }

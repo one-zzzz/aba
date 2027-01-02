@@ -77,7 +77,7 @@ fn plan(all: &[String], files: &[PathBuf]) -> Vec<PathBuf> {
         let other = f.parent().map(|d| longer(d, &stem)).unwrap_or_default();
         for e in f.parent().and_then(|p| std::fs::read_dir(p).ok()).into_iter().flatten().flatten() {
             let (p, low) = (e.path(), e.file_name().to_string_lossy().to_lowercase());
-            let next = low.strip_prefix(&stem).is_some_and(|r| r.starts_with('.')) && !other.iter().any(|o| low.starts_with(o));
+            let next = low.strip_prefix(&stem).is_some_and(crate::local::belongs) && !other.iter().any(|o| crate::local::of(&low, o));
             if next && p.is_file() && ALONG.contains(&ext(&p).as_str()) {
                 out.push(p);
             }

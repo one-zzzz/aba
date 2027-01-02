@@ -75,6 +75,7 @@ fn fill(app: &AppHandle) {
         };
         if let Some(mut t) = st.store.title(id) {
             facts(&x, &mut t);
+            crate::local::dress(&st.store, id, &mut t);
             crate::fix::dress(&st.store, id, &mut t);
             st.store.put_title(id, &t);
         }

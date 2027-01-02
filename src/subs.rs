@@ -170,7 +170,7 @@ fn unpack(b: &[u8], p: &Option<(u64, Vec<u8>)>) -> Vec<u8> {
 
 // ---------------------------------------------------------------- text
 /// Old subtitle files are often not Unicode. Arabic ones are told apart by their letters standing side by side, tags or not.
-fn decode(b: &[u8]) -> String { decode_as(b, None) }
+pub fn decode(b: &[u8]) -> String { decode_as(b, None) }
 /// The language in the file's name says which old alphabet it is written in.
 fn page(l: &str) -> Option<&'static encoding_rs::Encoding> {
     Some(match l { "Russian" | "Ukrainian" | "Bulgarian" | "Serbian" => encoding_rs::WINDOWS_1251, "Greek" => encoding_rs::WINDOWS_1253, "Hebrew" => encoding_rs::WINDOWS_1255, "Arabic" | "Persian" | "Urdu" => encoding_rs::WINDOWS_1256, "Turkish" => encoding_rs::WINDOWS_1254,

@@ -55,7 +55,7 @@ pub fn look(s: &Store) -> Vec<Value> { s.files().into_iter().filter(|f| f.state 
 
 pub fn entitle(app: &AppHandle, kind: &str, meta: &Value, rel: &str) -> Option<Value> {
     let st = app.state::<App>(); let s = &st.store; let mut t = net::card(kind, meta); let id = t["id"].as_str().unwrap_or("").to_string(); if id.is_empty() { return None }
-    crate::fix::dress(s, &id, &mut t); let old = s.title(&id); if let Some(c) = old.as_ref().and_then(|o| o.get("c")).filter(|c| !c.is_null()) { t["c"] = c.clone(); t["cn"] = old.as_ref().unwrap()["cn"].clone() }
+    crate::local::dress(s, &id, &mut t); crate::fix::dress(s, &id, &mut t); let old = s.title(&id); if let Some(c) = old.as_ref().and_then(|o| o.get("c")).filter(|c| !c.is_null()) { t["c"] = c.clone(); t["cn"] = old.as_ref().unwrap()["cn"].clone() }
     t["art"] = match old.as_ref().map(|o| o["art"].clone()).filter(|a| !a.is_null() && art::path(&st.art, &id, "poster").exists()) { Some(a) => a, None => { let a = art::make(&st.art, &id); art::picked(&st.art, &id); a } };
     let p = PathBuf::from(s.kv("folder").unwrap_or_default()).join(rel); let made = std::fs::metadata(p).and_then(|m| m.created()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or_else(now); t["add"] = json!(made.max(old.as_ref().and_then(|o| o["add"].as_i64()).unwrap_or(0))); s.put_title(&id, &t); Some(t)
 }
@@ -70,7 +70,7 @@ fn ep_later(app: &AppHandle, id: &str, s: u64, e: u64) {
     static LINE: Mutex<Vec<(String, u64, u64)>> = Mutex::new(vec![]); static BUSY: AtomicBool = AtomicBool::new(false); LINE.lock().unwrap_or_else(|e| e.into_inner()).push((id.into(), s, e)); if BUSY.swap(true, Ordering::SeqCst) { return }
     let a = app.clone(); std::thread::spawn(move || { loop { let n = { let mut l = LINE.lock().unwrap_or_else(|e| e.into_inner()); if l.is_empty() { BUSY.store(false, Ordering::SeqCst); break } l.remove(0) }; let st = a.state::<App>(); let _ = ep_art(&st.store, &st.art, &n.0, n.1, n.2); } });
 }
-pub fn ep_art(s: &Store, dir: &Path, id: &str, se: u64, e: u64) -> Option<Vec<u8>> { let p = dir.join(format!("{id}-{se}x{e}.jpg")); if let Ok(b) = std::fs::read(&p) { return Some(b) } let t = s.title(id)?; let u = t["eps"].as_array()?.iter().find(|x| x["s"] == se && x["e"] == e)?["th"].as_str()?.to_string(); let i = image::load_from_memory(&net::bytes(&u).ok()?).ok()?; art::jpg(&art::fit(&i, 640, 360, (0.5, 0.4)), &p, 90).ok()?; std::fs::read(&p).ok() }
+pub fn ep_art(s: &Store, dir: &Path, id: &str, se: u64, e: u64) -> Option<Vec<u8>> { let p = dir.join(format!("{id}-{se}x{e}.jpg")); if let Ok(b) = std::fs::read(&p) { return Some(b) } if crate::local::still(dir, id, se, e) { return std::fs::read(&p).ok() } let t = s.title(id)?; let u = t["eps"].as_array()?.iter().find(|x| x["s"] == se && x["e"] == e)?["th"].as_str()?.to_string(); let i = image::load_from_memory(&net::bytes(&u).ok()?).ok()?; let _one = crate::local::STILL.lock().unwrap_or_else(|e| e.into_inner()); if !crate::local::still(dir, id, se, e) { art::jpg(&art::fit(&i, 640, 360, (0.5, 0.4)), &p, 90).ok()?; } std::fs::read(&p).ok() }
 
 pub fn heal(app: &AppHandle, id: &str, k: &str) {
     static LINE: Mutex<Vec<String>> = Mutex::new(vec![]);
@@ -140,6 +140,7 @@ pub fn check(app: &AppHandle, asked: bool) { if BUSY.swap(true, Ordering::SeqCst
 fn run(app: &AppHandle, asked: bool) -> Result<String, String> {
     let mut off = vec![];
     let r = turn(app, asked, &mut off);
+    { let st = app.state::<App>(); crate::local::sync(app, &|p| roots::of(&st.store, p).is_some_and(|r| off.contains(&r))); }
     if !asked || off.is_empty() {
         return r;
     }
@@ -194,7 +195,7 @@ fn turn(app: &AppHandle, asked: bool, off: &mut Vec<String>) -> Result<String, S
     pool(&fresh, 4, |d| { let p = media::probe(&root.join(&d.0)); let x = named(&d.0);
         let mut f = known.get(&d.0).cloned().unwrap_or_else(|| { /* it was here before: hidden stays hidden, and the same title is used again */ let mut f = FileRow::default(); let k = format!("was:{}", d.0); if let Some(v) = s.kv(&k).and_then(|v| serde_json::from_str::<Value>(&v).ok()).filter(|v| v["size"] == d.1) { f.id = v["id"].as_str().filter(|i| s.title(i).is_some()).map(String::from); f.state = match v["state"].as_str() { Some("skip") => "skip".into(), Some("ok") if f.id.is_some() => "ok".into(), _ => String::new() }; s.kv_set(&k, "null") } f }); let same = f.id.is_some(); s.drop_marks(&d.0); f.path = d.0.clone(); f.size = d.1; f.secs = p.secs; if p.secs > 0. && s.watch().get(&d.0).is_some_and(|w| w.0 >= p.secs) { s.set_watch(&d.0, 0., p.secs) } f.title = x.title; f.year = x.year; f.season = x.season; f.episode = x.episode; f.ep_title = x.ep_title; f.hdr = x.hdr; f.q = match p.width { 3000.. => "4K".into(), 1100..=2999 => "HD".into(), 1..=1099 => "SD".into(), _ => x.quality }; if !same && f.state != "skip" { f.state = "new".into(); f.tries = 0 } s.put_file(&f); if let Some(x) = f.id.as_ref().and_then(|i| one(s, i)) { let _ = app.emit("title", x); }
         let i = done.fetch_add(1, Ordering::Relaxed) + 1; if i % 10 == 0 || i == n { say("Reading new files", i, n) } });
-    vlc_import(s);
+    vlc_import(s); crate::local::again(s);
     let mut todo: Vec<FileRow> = s.files().into_iter().filter(|f| f.id.is_none() && (f.state == "new" || asked && f.state == "look") && (asked || f.tries < MAX_TRIES)).collect(); let key = roots::stamp(s); let bulk = asked || s.kv("filled").as_deref() != Some(key.as_str());
     if !bulk { let mut t = HashSet::new(); todo.retain(|f| { let k = if f.episode.is_some() { media::norm(&f.title) } else { f.path.clone() }; t.contains(&k) || t.len() < PER_CHECK && t.insert(k) }) }
     // pictures that could not be fetched before get another chance
@@ -204,9 +205,10 @@ fn turn(app: &AppHandle, asked: bool, off: &mut Vec<String>) -> Result<String, S
     let waiting = s.files().iter().filter(|f| f.state == "new").count(); if !net::online() { if waiting == 0 { return Ok("Nothing new. The files that need a look can be tried again when the internet is back.".into()) } if net::off() { return Ok(format!("{waiting} new. The internet is turned off in Settings, so {} can't be named yet", if waiting == 1 { "it" } else { "they" })) } return Ok(format!("{waiting} new. Names and pictures will come when the internet is back.")) }
     // one lookup per show, however many episodes there are
     let mut shows: HashMap<String, Vec<FileRow>> = HashMap::new(); let mut jobs: Vec<Mutex<Vec<FileRow>>> = vec![]; for f in todo { if f.episode.is_some() { shows.entry(format!("{}{}", media::norm(&f.title), f.year.unwrap_or(0))).or_default().push(f) } else { jobs.push(Mutex::new(vec![f])) } } jobs.extend(shows.into_values().map(Mutex::new));
+    let near = (s.setting("near") != json!(0)).then(|| crate::local::Look::new(s, &s.files()));
     let added: Mutex<Vec<(String, String, usize)>> = Mutex::new(vec![]); let (done, ok, total) = (AtomicUsize::new(0), AtomicUsize::new(0), jobs.len()); say("Finding names and pictures", 0, total);
     pool(&jobs, 6, |j| { if roots::stamp(s) != key { return } let mut v = j.lock().unwrap(); let kind = if v[0].episode.is_some() { "show" } else { "movie" }; let nm = |f: &FileRow| media::Named { title: f.title.clone(), year: f.year, season: f.season, episode: f.episode, ep_title: f.ep_title.clone(), ..Default::default() };
-        v.sort_by_key(|f| (f.season == Some(0) || f.episode == Some(0), f.season, f.episode)); /* a new episode joins the show its other episodes belong to, also when that was chosen by hand */ let kin = if kind == "show" { s.files().into_iter().find(|x| x.episode.is_some() && x.id.is_some() && media::norm(&x.title) == media::norm(&v[0].title) && (x.year == v[0].year || x.year.is_none() || v[0].year.is_none())).and_then(|x| x.id) } else { None }; let mut r = match kin { Some(i) => net::meta(kind, &i).map(Found::Sure), None => net::identify(&nm(&v[0]), v[0].secs) }; if let Ok(Found::Maybe(_)) = r { let own = named(&v[0].path); if kind == "movie" && media::norm(&own.title) != media::norm(&v[0].title) { if let Ok(Found::Sure(m)) = net::identify(&own, v[0].secs) { r = Ok(Found::Sure(m)) } } }
+        v.sort_by_key(|f| (f.season == Some(0) || f.episode == Some(0), f.season, f.episode)); /* a new episode joins the show its other episodes belong to, also when that was chosen by hand */ let kin = if kind == "show" { s.files().into_iter().find(|x| x.episode.is_some() && x.id.is_some() && media::norm(&x.title) == media::norm(&v[0].title) && (x.year == v[0].year || x.year.is_none() || v[0].year.is_none())).and_then(|x| x.id) } else { None }; let hint = near.as_ref().filter(|_| kin.is_none()).and_then(|l| crate::local::hint(l, &v, kind)); let mut r = match kin { Some(i) => net::meta(kind, &i).map(Found::Sure), None => match hint.as_ref().and_then(|h| h.find(kind)) { Some(m) => Ok(Found::Sure(m)), None => net::identify(&hint.filter(|h| !h.title.is_empty()).map_or_else(|| nm(&v[0]), |h| media::Named { title: h.title, year: h.year.or(v[0].year), ..nm(&v[0]) }), v[0].secs) } }; if let Ok(Found::Maybe(_)) = r { let own = named(&v[0].path); if kind == "movie" && media::norm(&own.title) != media::norm(&v[0].title) { if let Ok(Found::Sure(m)) = net::identify(&own, v[0].secs) { r = Ok(Found::Sure(m)) } } }
         v.retain(|f| s.file(&f.path).is_some_and(|x| x.id.is_none() && x.state == f.state)); if v.is_empty() { say("Finding names and pictures", done.fetch_add(1, Ordering::Relaxed) + 1, total); return }
         match r {
             Ok(Found::Sure(m)) => { ok.fetch_add(1, Ordering::Relaxed); for f in v.iter_mut() { attach(app, f, kind, &m) } let n = v.len(); let t = m["name"].as_str().unwrap_or("").to_string(); added.lock().unwrap().push((m["id"].as_str().or(m["imdb_id"].as_str()).unwrap_or("").to_string(), t, if kind == "show" { n } else { 0 })) }
@@ -257,7 +259,7 @@ fn picked(app: &AppHandle) {
 fn fresh_shows(app: &AppHandle) {
     let st = app.state::<App>(); let s = &st.store; let day = (now() / 86400).to_string(); let ids: HashSet<String> = s.files().into_iter().filter(|f| f.episode.is_some()).filter_map(|f| f.id).collect();
     for id in ids {
-        let k = format!("show:{id}"); if s.kv(&k).as_deref() == Some(day.as_str()) { continue } let Ok(m) = net::meta("show", &id) else { continue }; let c = net::card("show", &m); s.kv_set(&k, &day);
+        let k = format!("show:{id}"); if s.kv(&k).as_deref() == Some(day.as_str()) { continue } let Ok(m) = net::meta("show", &id) else { continue }; let mut c = net::card("show", &m); crate::local::dress(s, &id, &mut c); s.kv_set(&k, &day);
         if c["eps"].as_array().is_none_or(|e| e.is_empty()) { continue } if let Some(mut t) = s.title(&id) { if t["eps"] != c["eps"] { t["eps"] = c["eps"].clone(); t["seasons"] = c["seasons"].clone(); s.put_title(&id, &t); if let Some(x) = one(s, &id) { let _ = app.emit("title", x); } } }
     }
 }

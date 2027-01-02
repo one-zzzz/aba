@@ -46,6 +46,7 @@ The file is not signed, so Windows may show a warning the first time. What chang
 - **Directors and actors** on every page, with a photo of the director. Press a name to see everything from that person, or search and filter by director, actor, country or year.
 - **Real posters with any AI** (optional): when a poster, a banner or a fact is missing or wrong, ABA writes the question, any AI that can search the web answers it, and ABA checks the pictures before it uses them.
 - **Full screen for the whole app**, for a big TV. The taskbar and the window buttons go away.
+- **Uses what is beside your videos**: `.nfo` files, posters, banners and episode pictures from Kodi, Jellyfin or Emby come before the internet. ABA only reads them.
 - **Plays with VLC inside its own window**: subtitles, audio tracks, speed, sleep timer, pictures on the timeline, an episode viewer, and volume up to 200%.
 - **Pops the video out** into a small window that stays on top while you do something else.
 - **Shows downloads as they come in**, with how far each one is, and never takes a half-finished file for a whole one.

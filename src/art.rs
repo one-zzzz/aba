@@ -12,6 +12,7 @@ static FIXED: &[(&str, &[u8])] = &[
 /// Titles whose background changed: made once more in libraries that already have the old one.
 pub fn redone() -> Vec<String> { REVIEW["redone"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default() }
 fn fixed(id: &str, k: &str) -> Option<&'static [u8]> { FIXED.iter().find(|x| x.0 == format!("{id}-{k}")).map(|x| x.1) }
+pub fn hand(id: &str, k: &str) -> bool { fixed(id, k).is_some() }
 pub fn blocked(id: &str, k: &str) -> bool { REVIEW["block"][id].as_array().is_some_and(|a| a.iter().any(|x| x == k)) }
 /// 1: dark letters, shown in white. 2: a little dark, shown brighter. 0: fine as it is.
 /// Coloured letters on a black shadow are dark on average, but painting them white would leave one blob, so they are only brightened.
@@ -67,7 +68,7 @@ fn trim(l: &DynamicImage) -> Option<RgbaImage> { let r = l.to_rgba8(); let (mut 
 pub fn path(dir: &Path, id: &str, k: &str) -> PathBuf { dir.join(format!("{id}-{k}.{}", if k == "logo" { "png" } else { "jpg" })) }
 /// Fetches and stores everything for one title. Returns what the screens need to know about it.
 pub fn make(dir: &Path, id: &str) -> Value {
-    let f = |k: &str| crate::fix::own(dir, id, k).or_else(|| fixed(id, k).map(|b| b.to_vec()));
+    let f = |k: &str| crate::fix::own(dir, id, k).or_else(|| fixed(id, k).map(|b| b.to_vec())).or_else(|| crate::local::pic(dir, id, k));
     let broke = std::sync::atomic::AtomicBool::new(false); let raw = |k: &str, u: &str| f(k).map(Ok).unwrap_or_else(|| bytes(&format!("{NET}/{u}/large/{id}/img")).inspect_err(|e| if e.parse::<u16>().is_err() { broke.store(true, std::sync::atomic::Ordering::SeqCst) })).and_then(|b| open(&b)).ok();
     let (bg0, po0, lo0) = std::thread::scope(|s| { let a = s.spawn(|| raw("bg", "background")); let b = s.spawn(|| raw("poster", "poster")); let c = s.spawn(|| raw("logo", "logo")); (a.join().ok().flatten(), b.join().ok().flatten(), c.join().ok().flatten()) });
     let bg0 = match (bg0, REVIEW["down"][id].as_f64()) { (Some(b), Some(k)) => Some(lower(&b, k)), (b, _) => b };
@@ -101,7 +102,7 @@ pub fn replace(dir: &Path, id: &str, k: &str, i: &DynamicImage, o: &mut Value) {
             m.insert("lw".into(), json!((l.width() as f64 / l.height() as f64 * 100.).round() / 100.)); m.insert("logo".into(), json!(1));
         }
     }
-    m.insert("v".into(), json!(crate::store::now()));
+    let _ = std::fs::remove_file(path(&dir.join("live"), id, "wall")); m.insert("v".into(), json!(crate::store::now()));
 }
 /// Pictures for titles you do not own: fetched the first time they are looked at, then kept.
 /// A poster by the address in an imported list file (TMDB's picture server, no key needed). Kept like the others.
@@ -112,7 +113,7 @@ pub fn listed(dir: &Path, id: &str, name: &str) -> Option<Vec<u8>> {
 }
 pub fn wall(dir: &Path, id: &str) -> Option<Vec<u8>> {
     if blocked(id, "poster") { return None } let p = path(&dir.join("live"), id, "wall"); if let Ok(b) = std::fs::read(&p) { return Some(b) }
-    let b = crate::fix::own(dir, id, "poster").or_else(|| fixed(id, "poster").map(|b| b.to_vec())).map(Ok).unwrap_or_else(|| bytes(&format!("{NET}/poster/large/{id}/img"))).ok()?; jpg(&fit(&open(&b).ok()?, 1000, 1500, (0.5, 0.5)), &p, 88).ok()?; std::fs::read(&p).ok()
+    let b = crate::fix::own(dir, id, "poster").or_else(|| fixed(id, "poster").map(|b| b.to_vec())).or_else(|| crate::local::pic(dir, id, "poster")).map(Ok).unwrap_or_else(|| bytes(&format!("{NET}/poster/large/{id}/img"))).ok()?; jpg(&fit(&open(&b).ok()?, 1000, 1500, (0.5, 0.5)), &p, 88).ok()?; std::fs::read(&p).ok()
 }
 pub fn live(dir: &Path, id: &str, k: &str) -> Option<Vec<u8>> {
     let p = path(&dir.join("live"), id, k); if let Ok(b) = std::fs::read(&p) { return Some(b) } if let Some(b) = fixed(id, if k == "card" { "bg" } else { k }) { if k == "card" { jpg(&fit(&open(b).ok()?, 640, 360, (0.5, 0.3)), &p, 88).ok()?; return std::fs::read(&p).ok() } return Some(b.to_vec()) } if blocked(id, k) || k == "card" && blocked(id, "bg") { return None }
